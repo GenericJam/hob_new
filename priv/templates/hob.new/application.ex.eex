@@ -32,10 +32,17 @@ defmodule <%= @module %>.Application do
   @doc """
   Does what the person chose about a problem with the data, and goes on from there.
 
-  `choice` is one from `problem.choices`. Call it in a task: it can take a while.
+  `choice` is one from `problem.choices`. Call it in a task: it can take a while. A
+  second call waits for the first, and does nothing once the data can be used.
   """
   @spec solve(Hob.Storage.Problem.t(), Hob.Storage.Problem.choice()) :: :ok
-  def solve(problem, choice), do: go_on(Hob.Storage.solve(<%= @module %>.Repo, problem, choice))
+  def solve(problem, choice) do
+    :global.trans({__MODULE__, self()}, fn ->
+      if Process.whereis(<%= @module %>.Repo),
+        do: :ok,
+        else: go_on(Hob.Storage.solve(<%= @module %>.Repo, problem, choice))
+    end)
+  end
 
   defp go_on({:ok, _updated}) do
     {:ok, _repo} = Supervisor.start_child(<%= @module %>.Supervisor, <%= @module %>.Repo)

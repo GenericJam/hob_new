@@ -34,8 +34,7 @@ defmodule HobNew.GeneratedProjectTest do
        %{folder: folder, home: home} do
     # Where an installed app would look, on Linux.
     installed = Path.join(home, "my_notes")
-    hob_folders = ~w(HOB_HOME HOB_DATA_DIR HOB_CONFIG_DIR HOB_CACHE_DIR HOB_LOG_DIR)
-    env = [{"XDG_DATA_HOME", home} | Enum.map(hob_folders, &{&1, nil})]
+    env = [{"XDG_DATA_HOME", home}, {"HOB_HOME", nil}]
 
     assert mix!(folder, ["ci"], env) =~ "1 property, 2 tests"
     assert File.regular?(Path.join(folder, "tmp/test/my_notes/data/app.db"))
@@ -79,6 +78,15 @@ defmodule HobNew.GeneratedProjectTest do
              env
            ) =~ ~s({["one", "two"], "dark"}\n"none")
 
+    # With a node name, the second one would stop at once.
+    apps = for _copy <- 1..2, do: start_release!(folder, env)
+    refute_receive {_port, {:exit_status, _status}}, 5000
+
+    for {port, pid} <- apps do
+      {_output, 0} = System.cmd("kill", ["-TERM", "#{pid}"])
+      assert_receive {^port, {:exit_status, _status}}, 30_000
+    end
+
     database = Path.join(installed, "app.db")
     for file <- Path.wildcard(database <> "*"), do: File.rm!(file)
     File.write!(database, String.duplicate("not a database ", 1000))
@@ -95,7 +103,11 @@ defmodule HobNew.GeneratedProjectTest do
         """
         nil = Process.whereis(MyNotes.Repo)
         {:error, problem} = Hob.Storage.migrate(MyNotes.Repo)
-        :ok = MyNotes.Application.solve(problem, problem.choices |> hd() |> elem(0))
+        choice = problem.choices |> hd() |> elem(0)
+
+        # A double click, and a click on a window that is still open afterwards.
+        [:ok, :ok] = Task.await_many(for(_ <- 1..2, do: Task.async(fn -> MyNotes.Application.solve(problem, choice) end)), :infinity)
+        :ok = MyNotes.Application.solve(problem, choice)
         IO.inspect({problem.kind, MyNotes.Note.all()})
         """,
         env
@@ -103,6 +115,7 @@ defmodule HobNew.GeneratedProjectTest do
 
     assert output =~ "[error]"
     assert output =~ "{:damaged, []}"
+    refute output =~ "a second time"
   end
 
   defp add(body), do: "{:ok, _} = MyNotes.Note.add(#{inspect(body)})"
@@ -111,8 +124,26 @@ defmodule HobNew.GeneratedProjectTest do
     code =
       "{:ok, _} = Application.ensure_all_started(:my_notes)\n#{code}\nApplication.stop(:my_notes)"
 
-    run!(Path.join(folder, "_build/prod/rel/my_notes/bin/my_notes"), ["eval", code], folder, env)
+    run!(program(folder), ["eval", code], folder, env)
   end
+
+  defp start_release!(folder, env) do
+    port =
+      Port.open({:spawn_executable, program(folder)}, [
+        :binary,
+        :exit_status,
+        :stderr_to_stdout,
+        args: ["start"],
+        env:
+          for({name, value} <- env, do: {~c"#{name}", if(value, do: ~c"#{value}", else: false)})
+      ])
+
+    {:os_pid, pid} = Port.info(port, :os_pid)
+    on_exit(fn -> System.cmd("kill", ["-KILL", "#{pid}"], stderr_to_stdout: true) end)
+    {port, pid}
+  end
+
+  defp program(folder), do: Path.join(folder, "_build/prod/rel/my_notes/bin/my_notes")
 
   defp mix!(folder, args, env \\ []), do: run!("mix", args, folder, [{"MIX_ENV", nil} | env])
 

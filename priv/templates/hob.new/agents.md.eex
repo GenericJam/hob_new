@@ -27,12 +27,14 @@ with [hob](https://github.com/GenericJam/hob).
   you can't reach. Add a new one: `mix ecto.gen.migration name`.
 - **Two copies may run at once,** because people start apps twice. Don't keep
   state in a file that only one copy can write; use the database.
-- **The app opens even if its data can't be used.** `<%= @module %>.Application` then
-  has a problem to show, with what the person can choose, and no repo. Code that
+- **The app opens even if its data can't be used,** and then has no repo.
+  `<%= @module %>.Application` gets a problem with what the person can choose. For
+  now it only logs it. Code that
   runs at start can't assume that the repo is there, and reading a setting raises
   until it is: ask `Hob.Settings.loaded?/0` first.
-- **A migration runs twice,** first on a copy of the database. Don't do anything
-  outside the database in one.
+- **A migration of an existing database runs twice,** first on a copy. Don't do
+  anything outside the database in one. `VACUUM` doesn't work there,
+  `@disable_ddl_transaction` has no effect, and foreign keys are checked at the end.
 - **Write only to the folders in `Hob.Paths`.** The app's own folder can be
   read-only and is replaced by an update. In development and tests those folders
   are in `tmp/`, apart from the ones the installed app uses.

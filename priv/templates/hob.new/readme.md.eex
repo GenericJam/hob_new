@@ -26,4 +26,5 @@ another folder to avoid that.
 
 Pending migrations run on a copy of the database first, and only if all succeed on
 the database itself. The copies are kept in `backups` beside it, for the last three
-versions.
+versions or fewer if the disk is full. A database that was replaced is kept there
+too, and never deleted.

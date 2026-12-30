@@ -1,7 +1,8 @@
 # SQLite through Ecto in every new app
 
 - Date: 2026-12-30
-- Status: accepted
+- Status: accepted; what it says about a failing migration is superseded by
+  `2026-12-30-a-new-app-opens-whatever-its-data-is-like.md`
 
 ## Context
 
