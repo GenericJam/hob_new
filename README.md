@@ -81,7 +81,7 @@ the items are written isn't settled.
 
 | Repo | What it is |
 |---|---|
-| hob (not published yet) | The library an app runs on |
+| [hob](https://github.com/GenericJam/hob) | The library an app runs on; not usable yet |
 | [hob_dev](https://github.com/GenericJam/hob_dev) | Development tools; an app runs without them |
 | hob_new | This generator |
 
