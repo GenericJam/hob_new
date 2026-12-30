@@ -1,18 +1,48 @@
 defmodule <%= @module %>.Application do
-  @moduledoc false
+  @moduledoc """
+  Starts the app: the database is brought up to date first, then the repo starts.
+
+  The app opens whatever comes of that. An installed app has nobody to read a log, so
+  a problem with the data has to be told in a window, with what the person can do.
+  """
 
   use Application
 
-  # Migrations run here because an installed app has nobody to run
-  # `mix ecto.migrate`. If one fails the app doesn't start, and the error names
-  # the copy of the database that was made first.
+  require Logger
+
   @impl true
   def start(_type, _args) do
-    with {:ok, _result} <- Hob.Storage.migrate(<%= @module %>.Repo) do
-      Supervisor.start_link([<%= @module %>.Repo],
-        strategy: :one_for_one,
-        name: <%= @module %>.Supervisor
-      )
+    {:ok, supervisor} =
+      Supervisor.start_link([], strategy: :one_for_one, name: <%= @module %>.Supervisor)
+
+    go_on(Hob.Storage.migrate(<%= @module %>.Repo))
+    {:ok, supervisor}
+  end
+
+  # Settings are saved in the background. This waits for the last ones.
+  @impl true
+  def prep_stop(state) do
+    with {:error, reason} <- Hob.Settings.flush() do
+      Logger.error("The last settings weren't saved: #{inspect(reason)}")
     end
+
+    state
+  end
+
+  @doc """
+  Does what the person chose about a problem with the data, and goes on from there.
+
+  `choice` is one from `problem.choices`. Call it in a task: it can take a while.
+  """
+  @spec solve(Hob.Storage.Problem.t(), Hob.Storage.Problem.choice()) :: :ok
+  def solve(problem, choice), do: go_on(Hob.Storage.solve(<%= @module %>.Repo, problem, choice))
+
+  defp go_on({:ok, _updated}) do
+    {:ok, _repo} = Supervisor.start_child(<%= @module %>.Supervisor, <%= @module %>.Repo)
+    :ok
+  end
+
+  defp go_on({:error, problem}) do
+    Logger.error("#{problem.title}\n#{problem.text}\n#{problem.detail}")
   end
 end

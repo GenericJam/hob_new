@@ -1,22 +1,13 @@
 defmodule <%= @module %>.Repo do
   @moduledoc """
-  The app's SQLite database, in the folder `Hob.Paths.data/1` gives.
+  The app's SQLite database.
 
-  That is the system's folder for app data once the app is installed, and in
-  `tmp/` in development and tests.
+  Installed, it is in the system's folder for app data. In development and tests it
+  is in the project's `tmp/`.
   """
 
   use Ecto.Repo, otp_app: :<%= @app %>, adapter: Ecto.Adapters.SQLite3
 
   @impl true
-  def init(_type, config) do
-    # `config` wins over hob's defaults, except for the number of connections: Ecto
-    # has put its own ten in there, and SQLite wants one. So that is read from what
-    # this app configures.
-    hob = Hob.Storage.repo_config(:<%= @app %>)
-    own = Application.get_env(:<%= @app %>, __MODULE__, [])
-    pool_size = Keyword.get(own, :pool_size, hob[:pool_size])
-
-    {:ok, hob |> Keyword.merge(config) |> Keyword.put(:pool_size, pool_size)}
-  end
+  def init(_type, config), do: {:ok, Hob.Storage.repo_config(__MODULE__, config)}
 end

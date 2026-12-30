@@ -38,11 +38,11 @@ defmodule HobNew.GeneratedProjectTest do
     env = [{"XDG_DATA_HOME", home} | Enum.map(hob_folders, &{&1, nil})]
 
     assert mix!(folder, ["ci"], env) =~ "1 property, 2 tests"
-    assert File.regular?(Path.join(folder, "tmp/test/data/app.db"))
+    assert File.regular?(Path.join(folder, "tmp/test/my_notes/data/app.db"))
     refute File.exists?(installed), "tests touched the folder an installed app uses"
 
     mix!(folder, ["run", "-e", add("from development")], env)
-    assert File.regular?(Path.join(folder, "tmp/dev/data/app.db"))
+    assert File.regular?(Path.join(folder, "tmp/dev/my_notes/data/app.db"))
     refute File.exists?(installed), "development touched the folder an installed app uses"
 
     mix!(folder, ["release"], [{"MIX_ENV", "prod"} | env])
@@ -56,27 +56,56 @@ defmodule HobNew.GeneratedProjectTest do
     refute logs =~ "INSERT INTO", "an installed app would log what people write"
     refute logs =~ "[error]", logs
 
-    release!(folder, ":ok = Hob.Settings.put(:theme, \"dark\")", env)
+    # Another copy of the app is writing, so the setting waits in memory. Only the
+    # app's prep_stop/1 keeps it from being lost.
+    release!(
+      folder,
+      """
+      {:ok, other} = Exqlite.Sqlite3.open(MyNotes.Repo.config()[:database])
+      :ok = Exqlite.Sqlite3.execute(other, "BEGIN IMMEDIATE")
+      :ok = Hob.Settings.put(:theme, "dark")
+      spawn(fn -> Process.sleep(1000); Exqlite.Sqlite3.execute(other, "COMMIT") end)
+      """,
+      env
+    )
 
     assert release!(
              folder,
              """
              notes = Enum.sort(for note <- MyNotes.Note.all(), do: note.body)
-             IO.inspect({notes, Hob.Settings.get(:theme), MyNotes.Repo.config()[:pool_size]})
+             IO.inspect({notes, Hob.Settings.get(:theme)})
              IO.inspect(System.get_env("RELEASE_DISTRIBUTION"))
-             {:ok, asked_for} = MyNotes.Repo.init(:runtime, database: "other.db", pool_size: 10)
-             IO.inspect({asked_for[:database], asked_for[:pool_size]})
              """,
              env
-           ) =~ ~s({["one", "two"], "dark", 1}\n"none"\n{"other.db", 1})
+           ) =~ ~s({["one", "two"], "dark"}\n"none")
 
-    assert File.regular?(Path.join(installed, "app.db"))
+    database = Path.join(installed, "app.db")
+    for file <- Path.wildcard(database <> "*"), do: File.rm!(file)
+    File.write!(database, String.duplicate("not a database ", 1000))
+
+    # The app still opens, says what is wrong, and goes on when that is solved.
+    output =
+      release!(
+        folder,
+        """
+        nil = Process.whereis(MyNotes.Repo)
+        {:error, problem} = Hob.Storage.migrate(MyNotes.Repo)
+        :ok = MyNotes.Application.solve(problem, problem.choices |> hd() |> elem(0))
+        IO.inspect({problem.kind, MyNotes.Note.all()})
+        """,
+        env
+      )
+
+    assert output =~ "[error]"
+    assert output =~ "{:damaged, []}"
   end
 
   defp add(body), do: "{:ok, _} = MyNotes.Note.add(#{inspect(body)})"
 
   defp release!(folder, code, env) do
-    code = "{:ok, _} = Application.ensure_all_started(:my_notes)\n" <> code
+    code =
+      "{:ok, _} = Application.ensure_all_started(:my_notes)\n#{code}\nApplication.stop(:my_notes)"
+
     run!(Path.join(folder, "_build/prod/rel/my_notes/bin/my_notes"), ["eval", code], folder, env)
   end
 

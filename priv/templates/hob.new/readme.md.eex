@@ -15,8 +15,8 @@ your own. [AGENTS.md](AGENTS.md) says how the project works.
 
 | | Database |
 |---|---|
-| `mix` in development | `tmp/dev/data/app.db` |
-| `mix test` | `tmp/test/data/app.db` |
+| `mix` in development | `tmp/dev/<%= @app %>/data/app.db` |
+| `mix test` | `tmp/test/<%= @app %>/data/app.db` |
 | Installed app, Linux | `~/.local/share/<%= @app %>/app.db`, or `$XDG_DATA_HOME/<%= @app %>/app.db` |
 | Installed app, macOS | `~/Library/Application Support/<%= @app %>/app.db` |
 | Installed app, Windows | `%LOCALAPPDATA%\<%= @app %>\app.db` |
@@ -24,5 +24,6 @@ your own. [AGENTS.md](AGENTS.md) says how the project works.
 `MIX_ENV=prod mix run` uses the installed app's database. Set `HOB_HOME` to
 another folder to avoid that.
 
-Before a migration changes a database, a copy goes into `backups` beside it. The
-last five are kept.
+Pending migrations run on a copy of the database first, and only if all succeed on
+the database itself. The copies are kept in `backups` beside it, for the last three
+versions.

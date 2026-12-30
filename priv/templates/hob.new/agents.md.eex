@@ -5,8 +5,8 @@ with [hob](https://github.com/GenericJam/hob).
 
 ## Where things are
 
-- `lib/<%= @app %>/application.ex` starts the app: migrations first, then the
-  processes.
+- `lib/<%= @app %>/application.ex` starts the app: the database is brought up to
+  date first, then the processes start.
 - `lib/<%= @app %>/repo.ex` is the SQLite database, through Ecto.
 - `lib/<%= @app %>/note.ex` is an example of something the app keeps, with its
   test and migration. Replace all three.
@@ -27,6 +27,11 @@ with [hob](https://github.com/GenericJam/hob).
   you can't reach. Add a new one: `mix ecto.gen.migration name`.
 - **Two copies may run at once,** because people start apps twice. Don't keep
   state in a file that only one copy can write; use the database.
+- **The app opens even if its data can't be used.** `<%= @module %>.Application` then
+  has a problem to show, with what the person can choose, and no repo. Code that
+  runs at start can't assume that the repo is there.
+- **A migration runs twice,** first on a copy of the database. Don't do anything
+  outside the database in one.
 - **Write only to the folders in `Hob.Paths`.** The app's own folder can be
   read-only and is replaced by an update. In development and tests those folders
   are in `tmp/`, apart from the ones the installed app uses.
@@ -42,6 +47,7 @@ with [hob](https://github.com/GenericJam/hob).
   the one in `test/<%= @app %>/note_test.exs`.
 - `mix ci` has to pass before a commit: compile without warnings, format, credo,
   tests.
-- Development keeps its data in `tmp/dev`. Delete that folder to start afresh.
+- Development keeps its data in `tmp/dev/<%= @app %>`. Delete that folder to start
+  afresh.
 - `MIX_ENV=prod mix run` uses the installed app's data. Set `HOB_HOME` to try a
   production build without touching it.
