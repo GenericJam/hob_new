@@ -29,7 +29,7 @@ size and position, and works without one, so an app can remove it. mob keeps
 settings in a DETS file; a desktop app can be started twice, and two copies can't
 safely share one.
 
-The [roadmap](https://github.com/GenericJam/gpui/issues/150) has the whole
+The [roadmap](https://github.com/GenericJam/hob/issues/1) has the whole
 decision (item 12). This record is about what the generator does.
 
 ## Consequences

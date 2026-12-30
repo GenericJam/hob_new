@@ -5,7 +5,7 @@ hob_new is the project generator for hob, the desktop sibling of
 task, `mix hob.new`. That task doesn't exist yet: it needs hob itself. Today the
 repo has `HobNew.Name`, which checks an app's name.
 
-Roadmap and status: https://github.com/GenericJam/gpui/issues/150. Status lives
+Roadmap and status: https://github.com/GenericJam/hob/issues/1. Status lives
 in GitHub issues.
 
 ## Which repo to edit

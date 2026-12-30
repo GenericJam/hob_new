@@ -23,7 +23,7 @@ iex> HobNew.Name.parse("con")
 ```
 
 The generator needs hob itself first. The
-[roadmap](https://github.com/GenericJam/gpui/issues/150) has the order of work.
+[roadmap](https://github.com/GenericJam/hob/issues/1) has the order of work.
 
 ## The plan
 
