@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# Pre-push gate. `mix setup` turns it on (git config core.hooksPath .githooks).
+#
+#   Always:                 format, credo, compile with warnings as errors
+#   When mix.exs changed:   the test suite too
+#   Advisory, never blocks: how far behind origin/main this branch is, and
+#                           whether code changed without any test changing
+#
+# The full suite isn't in the always tier because a slow hook teaches people to
+# use --no-verify. CI runs `mix ci` on every pull request and push to main.
+set -euo pipefail
+
+cheap_checks() {
+    echo "[pre-push] format..."
+    mix format --check-formatted
+
+    echo "[pre-push] credo..."
+    mix credo --strict
+
+    echo "[pre-push] compile (--warnings-as-errors)..."
+    mix compile --warnings-as-errors
+}
+
+release_preflight() {
+    echo "[pre-push] mix.exs changed, running the tests..."
+    mix test
+}
+
+staleness_notice() {
+    git fetch --quiet origin main 2>/dev/null || return 0
+
+    local behind
+    behind=$(git rev-list --count "HEAD..origin/main" 2>/dev/null) || return 0
+    [ "$behind" -eq 0 ] && return 0
+
+    echo "[pre-push] note: this branch is $behind commit(s) behind origin/main."
+    if [ "$behind" -gt 100 ]; then
+        echo "[pre-push]       Anything you built, measured or had reviewed may not"
+        echo "[pre-push]       reflect main. Consider merging before you push."
+    fi
+}
+
+coverage_notice() {
+    local base="$1" sha="$2"
+    local changed code_changed test_changed
+
+    changed=$(git diff --name-only "$base" "$sha" 2>/dev/null) || return 0
+    code_changed=$(printf '%s\n' "$changed" | grep -E '^(lib|priv)/' || true)
+    test_changed=$(printf '%s\n' "$changed" | grep -E '^test/' || true)
+
+    if [ -n "$code_changed" ] && [ -z "$test_changed" ]; then
+        echo "[pre-push] note: code changed, no test changed in this push:"
+        printf '%s\n' "$code_changed" | sed -n '1,10s/^/[pre-push]       /p'
+    fi
+}
+
+# git writes one line per pushed ref on stdin:
+#   <local_ref> <local_sha> <remote_ref> <remote_sha>
+zero=0000000000000000000000000000000000000000
+mix_exs_changed=false
+push_base=""
+push_sha=""
+
+while read -r _local_ref local_sha _remote_ref remote_sha; do
+    # A deleted branch has nothing to check.
+    [ "$local_sha" = "$zero" ] && continue
+
+    if [ "$remote_sha" = "$zero" ]; then
+        # A new branch: compare with where it left main, or with nothing at all
+        # when the remote has no main yet.
+        base=$(git merge-base origin/main "$local_sha" 2>/dev/null) ||
+            base=$(git hash-object -t tree /dev/null)
+    else
+        base="$remote_sha"
+    fi
+
+    if git diff --name-only "$base" "$local_sha" 2>/dev/null | grep -x 'mix.exs' >/dev/null; then
+        mix_exs_changed=true
+    fi
+
+    push_base="$base"
+    push_sha="$local_sha"
+done
+
+cheap_checks
+
+if [ "$mix_exs_changed" = "true" ]; then
+    release_preflight
+fi
+
+staleness_notice
+if [ -n "$push_base" ]; then
+    coverage_notice "$push_base" "$push_sha"
+fi
+
+echo "[pre-push] all checks passed"
