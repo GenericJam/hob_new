@@ -72,15 +72,16 @@ defmodule MyApp.MainWindow do
     """
   end
 
-  def handle_info({:click, :save}, socket) do
+  def handle_info({:click, :save, _info}, socket) do
     {:noreply, assign(socket, :saved, socket.assigns.saved + 1)}
   end
 end
 ```
 
-Each window is a process. `on_click={:save}` sends it `{:click, :save}`, and so
-will a menu item. Menus come from a `menus/1` function next to `render/1`; how
-the items are written isn't settled.
+Each window is a process. `on_click={:save}` sends it `{:click, :save, info}`,
+where `info` is a map such as `%{modifiers: [:shift]}`, and so will a menu item
+and its shortcut. Menus come from a `menus/1` function next to `render/1`; how the
+items are written isn't settled.
 
 ## The three repos
 

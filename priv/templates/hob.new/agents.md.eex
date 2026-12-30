@@ -19,6 +19,10 @@ with [hob](https://github.com/GenericJam/hob).
 
 - **The app starts itself.** Whatever it needs to run belongs under
   `<%= @module %>.Application`, not in a Mix task. An installed app has no Mix.
+- **A click is always `{:click, tag, info}`,** in the window's `handle_info/2`.
+  `info` is a map, `%{modifiers: []}` for a plain click. A menu item and its
+  shortcut send the same. Match `{:click, :save, _info}`, never `{:click, :save}`,
+  which misses every click.
 - **Never change a migration that has shipped.** It has already run on machines
   you can't reach. Add a new one: `mix ecto.gen.migration name`.
 - **Two copies may run at once,** because people start apps twice. Don't keep
