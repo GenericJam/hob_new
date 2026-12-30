@@ -3,7 +3,8 @@
 hob_new is the project generator for hob, the desktop sibling of
 [mob](https://github.com/GenericJam/mob). It will ship as a Mix archive with one
 task, `mix hob.new`. That task doesn't exist yet: it needs hob itself. Today the
-repo has `HobNew.Name`, which checks an app's name.
+repo has `HobNew.Name`, which checks an app's name, and `HobNew.Project`, which
+makes the files of a project without a window from `priv/templates/hob.new`.
 
 Roadmap and status: https://github.com/GenericJam/hob/issues/1. Status lives
 in GitHub issues.
@@ -29,6 +30,12 @@ When in doubt about a design, do what mob does.
 - **A generated project passes its own tests, and opens its window from the app
   itself.** Generate one, run `mix test` in it and start it. A test that only
   compares template text proves neither.
+- **Generate outside this checkout.** Credo also reads the `.credo.exs` of every
+  folder above a project, so one made in `tmp/` here is judged by our rules and
+  not its own.
+- **Templates say module names in full.** An app can be called `note`, `repo` or
+  `sandbox`, and an alias with the same last part would then hide the app's own
+  modules.
 - **Input never becomes an atom.** Names stay strings, in templates too.
 - **`HobNew.Name` lists the packages a new project depends on**, but not yet what
   hob brings in, because that isn't settled. When a template or hob gains a
@@ -49,6 +56,13 @@ When in doubt about a design, do what mob does.
 
   ```bash
   ELIXIR_ERL_OPTIONS="-stream_data max_runs 5000" mix test
+  ```
+
+- Run the generated project's test after changing a template. It isn't part of
+  `mix ci`, because it needs a checkout of hob and compiles SQLite:
+
+  ```bash
+  HOB_PATH=/path/to/hob mix test --include generated
   ```
 
 - **Check effects, not exit codes.** Exit 0 says a command ran. Look at the file

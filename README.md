@@ -10,7 +10,7 @@ a window on macOS, Windows and Linux.
 **The generator doesn't exist yet.** There is no `mix hob.new`, nothing is on
 Hex, and the rest of this page describes the plan.
 
-What works today is the check on the name of a new app, `HobNew.Name`. It
+The check on the name of a new app, `HobNew.Name`, works today. It
 refuses names that Elixir, Erlang, hob or Windows can't use, and works out the
 module name and window title:
 
@@ -21,6 +21,11 @@ iex> HobNew.Name.parse("my_notes")
 iex> HobNew.Name.parse("con")
 {:error, ~s("con" can't be a file or folder name on Windows; choose another name, such as my_con)}
 ```
+
+`HobNew.Project` makes the parts of a new project that need no window: the project
+file and checks, a repo with one migration that runs at start, tests, and an
+`AGENTS.md`. Nothing calls it for you yet, and the project it makes needs a
+checkout of hob that has `Hob.Storage`.
 
 The generator needs hob itself first. The
 [roadmap](https://github.com/GenericJam/hob/issues/1) has the order of work.

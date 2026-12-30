@@ -17,7 +17,8 @@ defmodule HobNew.MixProject do
     ]
   end
 
-  def application, do: []
+  # The compiled templates call EEx when they run. It comes with Elixir.
+  def application, do: [extra_applications: [:eex]]
 
   def cli, do: [preferred_envs: [ci: :test]]
 

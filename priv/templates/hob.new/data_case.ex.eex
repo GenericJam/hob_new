@@ -1,0 +1,12 @@
+defmodule <%= @module %>.DataCase do
+  @moduledoc "For tests that use the database. Each test's changes are undone when it ends."
+
+  use ExUnit.CaseTemplate
+
+  alias Ecto.Adapters.SQL
+
+  setup do
+    owner = SQL.Sandbox.start_owner!(<%= @module %>.Repo)
+    on_exit(fn -> SQL.Sandbox.stop_owner(owner) end)
+  end
+end

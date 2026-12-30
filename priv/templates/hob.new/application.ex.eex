@@ -1,0 +1,18 @@
+defmodule <%= @module %>.Application do
+  @moduledoc false
+
+  use Application
+
+  # Migrations run here because an installed app has nobody to run
+  # `mix ecto.migrate`. If one fails the app doesn't start, and the error names
+  # the copy of the database that was made first.
+  @impl true
+  def start(_type, _args) do
+    with {:ok, _result} <- Hob.Storage.migrate(<%= @module %>.Repo) do
+      Supervisor.start_link([<%= @module %>.Repo],
+        strategy: :one_for_one,
+        name: <%= @module %>.Supervisor
+      )
+    end
+  end
+end

@@ -1,0 +1,30 @@
+defmodule <%= @module %>.Note do
+  @moduledoc """
+  A note, kept in the database. An example to replace with what your app keeps.
+  """
+
+  use Ecto.Schema
+
+  import Ecto.Changeset
+  import Ecto.Query
+
+  @type t :: %__MODULE__{}
+
+  schema "notes" do
+    field :body, :string
+    timestamps()
+  end
+
+  @doc "Keeps a new note. A blank one is refused."
+  @spec add(String.t()) :: {:ok, t()} | {:error, Ecto.Changeset.t()}
+  def add(body) do
+    %__MODULE__{}
+    |> cast(%{body: body}, [:body])
+    |> validate_required([:body])
+    |> <%= @module %>.Repo.insert()
+  end
+
+  @doc "All notes, newest first."
+  @spec all() :: [t()]
+  def all, do: <%= @module %>.Repo.all(from n in __MODULE__, order_by: [desc: n.id])
+end

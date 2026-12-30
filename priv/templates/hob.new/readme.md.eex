@@ -1,0 +1,24 @@
+# <%= @title %>
+
+A desktop app in Elixir, made with [hob](https://github.com/GenericJam/hob).
+
+```bash
+mix deps.get
+mix ci        # compile, format, credo, tests
+iex -S mix    # start the app with a prompt
+```
+
+`<%= @module %>.Note` is an example of something the app keeps. Replace it with
+your own. [AGENTS.md](AGENTS.md) says how the project works.
+
+## Where the data is
+
+| | Database |
+|---|---|
+| `mix` in development | `tmp/dev.db` |
+| `mix test` | `tmp/test.db` |
+| Installed app, Linux | `~/.local/share/<%= @app %>/app.db` |
+| Installed app, macOS | `~/Library/Application Support/<%= @app %>/app.db` |
+| Installed app, Windows | `%LOCALAPPDATA%\<%= @app %>\app.db` |
+
+Copies made before each migration are in `backups` beside it.

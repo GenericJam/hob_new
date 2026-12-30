@@ -1,0 +1,38 @@
+# <%= @title %>: agent instructions
+
+<%= @module %> is a desktop app for Linux, macOS and Windows, written in Elixir
+with [hob](https://github.com/GenericJam/hob).
+
+## Where things are
+
+- `lib/<%= @app %>/application.ex` starts the app: migrations first, then the
+  processes.
+- `lib/<%= @app %>/repo.ex` is the SQLite database, through Ecto.
+- `lib/<%= @app %>/note.ex` is an example of something the app keeps, with its
+  test and migration. Replace all three.
+- `deps/hob` has hob's own docs for the version this app uses. Read those before
+  anything online.
+
+## Rules
+
+- **The app starts itself.** Whatever it needs to run belongs under
+  `<%= @module %>.Application`, not in a Mix task. An installed app has no Mix.
+- **Never change a migration that has shipped.** It has already run on machines
+  you can't reach. Add a new one: `mix ecto.gen.migration name`.
+- **Two copies may run at once,** because people start apps twice. Don't keep
+  state in a file that only one copy can write; use the database.
+- **Write only to the folders in `Hob.Paths`.** The app's own folder can be
+  read-only and is replaced by an update.
+- **File paths and line endings differ on Windows.** Build paths with `Path.join`,
+  and don't call shell tools.
+- **Data from outside never becomes an atom.** Atoms are never freed.
+
+## Tests
+
+- New behaviour comes with a test that fails without it.
+- Use `<%= @module %>.DataCase` for anything that touches the database.
+- Code that parses, validates, encodes or orders gets a `property` as well; copy
+  the one in `test/<%= @app %>/note_test.exs`.
+- `mix ci` has to pass before a commit: compile without warnings, format, credo,
+  tests.
+- Development uses `tmp/dev.db`. Delete the `tmp` folder to start afresh.

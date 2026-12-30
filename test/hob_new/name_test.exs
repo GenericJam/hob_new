@@ -104,7 +104,7 @@ defmodule HobNew.NameTest do
     test "applications hob, Elixir, Erlang and a generated app's dependencies already have" do
       for name <- ~w(hob hob_dev hob_new elixir mix hex ex_unit kernel stdlib ssl cc_precompiler
                      db_connection decimal ecto ecto_sql ecto_sqlite3 elixir_make exqlite
-                     stream_data telemetry) do
+                     stream_data telemetry credo ex_slop bunt file_system jason) do
         assert {:error, reason} = Name.parse(name)
         assert reason =~ "is already an application"
       end
