@@ -29,7 +29,8 @@ with [hob](https://github.com/GenericJam/hob).
   state in a file that only one copy can write; use the database.
 - **The app opens even if its data can't be used.** `<%= @module %>.Application` then
   has a problem to show, with what the person can choose, and no repo. Code that
-  runs at start can't assume that the repo is there.
+  runs at start can't assume that the repo is there, and reading a setting raises
+  until it is: ask `Hob.Settings.loaded?/0` first.
 - **A migration runs twice,** first on a copy of the database. Don't do anything
   outside the database in one.
 - **Write only to the folders in `Hob.Paths`.** The app's own folder can be

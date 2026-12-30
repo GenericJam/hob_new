@@ -83,7 +83,12 @@ defmodule HobNew.GeneratedProjectTest do
     for file <- Path.wildcard(database <> "*"), do: File.rm!(file)
     File.write!(database, String.duplicate("not a database ", 1000))
 
-    # The app still opens, says what is wrong, and goes on when that is solved.
+    # The app still opens, says what is wrong, and can be closed without an answer.
+    unsolved = release!(folder, "false = Hob.Settings.loaded?()", env)
+    assert unsolved =~ "[error]"
+    refute unsolved =~ "settings weren't saved"
+
+    # Or it goes on when that is solved.
     output =
       release!(
         folder,
