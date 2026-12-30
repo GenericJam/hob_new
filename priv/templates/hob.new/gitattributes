@@ -1,0 +1,2 @@
+# mix format writes LF, and git on Windows may not.
+* text=auto eol=lf

@@ -68,8 +68,9 @@ defmodule HobNew.Name do
 
   @app_modules Enum.map(@apps, &String.replace(&1, "_", ""))
 
-  # Defined by stream_data, whose application name doesn't give it away.
-  @dependency_modules ~w(exunitproperties)
+  # Defined by stream_data, whose application name doesn't give it away, and the
+  # name the generated tests give to Ecto.Adapters.SQL.
+  @dependency_modules ~w(exunitproperties sql)
 
   @taken_modules Enum.uniq(@elixir_modules ++ @app_modules ++ @dependency_modules)
 
@@ -83,7 +84,7 @@ defmodule HobNew.Name do
     * a word Elixir or Erlang reserves, or a name Mix refuses;
     * a device name on Windows;
     * an application that comes with Elixir or Erlang, one of hob's, or one of the
-      Ecto, SQLite and `stream_data` packages a generated app will use;
+      packages a generated app uses, such as Ecto and Credo;
     * a module from Elixir or those packages, or from Erlang's `kernel` and
       `stdlib`.
 

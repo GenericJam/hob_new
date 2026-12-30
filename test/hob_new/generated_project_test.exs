@@ -27,43 +27,58 @@ defmodule HobNew.GeneratedProjectTest do
     folder = Path.join(tmp, "my_notes")
     :ok = name |> Project.files(path: Path.expand(hob)) |> Project.write!(folder)
     mix!(folder, ["deps.get"])
-    %{folder: folder, data: Path.join(tmp, "data")}
+    %{folder: folder, home: Path.join(tmp, "home")}
   end
 
-  test "passes its own checks, and two copies started at once share one database",
-       %{folder: folder, data: data} do
-    assert mix!(folder, ["ci"], [{"HOB_DATA_DIR", data}]) =~ "1 property, 2 tests"
-    refute File.exists?(data), "tests touched the folder an installed app uses"
+  test "passes its own checks, and keeps development apart from two installed copies",
+       %{folder: folder, home: home} do
+    # Where an installed app would look, on Linux.
+    installed = Path.join(home, "my_notes")
+    env = [{"XDG_DATA_HOME", home}, {"HOB_HOME", nil}, {"HOB_DATA_DIR", nil}]
 
-    prod = [{"MIX_ENV", "prod"}, {"HOB_DATA_DIR", data}]
-    mix!(folder, ["compile"], prod)
+    assert mix!(folder, ["ci"], env) =~ "1 property, 2 tests"
+    mix!(folder, ["run", "-e", add("from development")], env)
+    assert File.regular?(Path.join(folder, "tmp/dev/data/app.db"))
+    refute File.exists?(installed), "development touched the folder an installed app uses"
+
+    mix!(folder, ["release"], [{"MIX_ENV", "prod"} | env])
 
     logs =
       ["one", "two"]
-      |> Enum.map(fn body ->
-        add = "{:ok, _} = MyNotes.Note.add(#{inspect(body)})"
-        Task.async(fn -> mix!(folder, ["run", "-e", add], prod) end)
-      end)
+      |> Enum.map(fn body -> Task.async(fn -> release!(folder, add(body), env) end) end)
       |> Task.await_many(:infinity)
+      |> Enum.join()
 
-    refute Enum.join(logs) =~ "INSERT INTO", "an installed app would log what people write"
+    refute logs =~ "INSERT INTO", "an installed app would log what people write"
+    refute logs =~ "[error]", logs
 
-    kept =
-      mix!(
-        folder,
-        ["run", "-e", "IO.inspect(Enum.sort(for n <- MyNotes.Note.all(), do: n.body))"],
-        prod
-      )
+    release!(folder, ":ok = Hob.Settings.put(:theme, \"dark\")", env)
 
-    assert kept =~ ~s(["one", "two"])
-    assert File.regular?(Path.join(data, "app.db"))
+    assert release!(
+             folder,
+             """
+             notes = Enum.sort(for note <- MyNotes.Note.all(), do: note.body)
+             IO.inspect({notes, Hob.Settings.get(:theme), MyNotes.Repo.config()[:pool_size]})
+             IO.inspect(System.get_env("RELEASE_DISTRIBUTION"))
+             """,
+             env
+           ) =~ ~s({["one", "two"], "dark", 1}\n"none")
+
+    assert File.regular?(Path.join(installed, "app.db"))
   end
 
-  defp mix!(folder, args, env \\ []) do
-    {output, status} =
-      System.cmd("mix", args, cd: folder, stderr_to_stdout: true, env: [{"MIX_ENV", nil} | env])
+  defp add(body), do: "{:ok, _} = MyNotes.Note.add(#{inspect(body)})"
 
-    assert status == 0, "mix #{Enum.join(args, " ")} failed:\n#{output}"
+  defp release!(folder, code, env) do
+    code = "{:ok, _} = Application.ensure_all_started(:my_notes)\n" <> code
+    run!(Path.join(folder, "_build/prod/rel/my_notes/bin/my_notes"), ["eval", code], folder, env)
+  end
+
+  defp mix!(folder, args, env \\ []), do: run!("mix", args, folder, [{"MIX_ENV", nil} | env])
+
+  defp run!(command, args, folder, env) do
+    {output, status} = System.cmd(command, args, cd: folder, stderr_to_stdout: true, env: env)
+    assert status == 0, "#{command} #{Enum.join(args, " ")} failed:\n#{output}"
     output
   end
 end

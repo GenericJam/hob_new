@@ -5,17 +5,19 @@ config :<%= @app %>, ecto_repos: [<%= @module %>.Repo]
 # hob keeps its settings and window positions in this database too.
 config :hob, repo: <%= @module %>.Repo
 
-# Only an installed app uses the system's folder for app data. An unfinished
-# migration must never reach the notes of the copy you use yourself.
-if config_env() != :prod do
-  config :<%= @app %>, <%= @module %>.Repo,
-    database: Path.expand("../tmp/#{config_env()}.db", __DIR__)
+if config_env() == :prod do
+  # At :debug, Ecto logs every value it writes, which is what people typed.
+  config :logger, level: :info
+else
+  # Everything `Hob.Paths` gives goes to tmp/, the database included. Unfinished
+  # code must never reach the data of the copy you use yourself.
+  if System.get_env("HOB_HOME") in [nil, ""] do
+    System.put_env("HOB_HOME", Path.expand("../tmp/#{config_env()}", __DIR__))
+  end
 end
 
-# At :debug, Ecto logs every value it writes, which is what people typed.
-if config_env() == :prod, do: config(:logger, level: :info)
-
 if config_env() == :test do
-  config :<%= @app %>, <%= @module %>.Repo, pool: Ecto.Adapters.SQL.Sandbox
+  # Migrating through the sandbox takes a second connection.
+  config :<%= @app %>, <%= @module %>.Repo, pool: Ecto.Adapters.SQL.Sandbox, pool_size: 2
   config :logger, level: :warning
 end

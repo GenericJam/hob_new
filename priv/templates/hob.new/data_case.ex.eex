@@ -1,12 +1,16 @@
 defmodule <%= @module %>.DataCase do
-  @moduledoc "For tests that use the database. Each test's changes are undone when it ends."
+  @moduledoc """
+  For tests that use the database. Each test's changes are undone when it ends.
+
+  Processes a test starts can use the database too, unless it is `async: true`.
+  """
 
   use ExUnit.CaseTemplate
 
   alias Ecto.Adapters.SQL
 
-  setup do
-    owner = SQL.Sandbox.start_owner!(<%= @module %>.Repo)
+  setup tags do
+    owner = SQL.Sandbox.start_owner!(<%= @module %>.Repo, shared: not tags[:async])
     on_exit(fn -> SQL.Sandbox.stop_owner(owner) end)
   end
 end

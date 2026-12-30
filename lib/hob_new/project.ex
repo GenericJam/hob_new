@@ -24,6 +24,7 @@ defmodule HobNew.Project do
     {"readme.md.eex", "README.md"},
     {"credo.exs", ".credo.exs"},
     {"formatter.exs", ".formatter.exs"},
+    {"gitattributes", ".gitattributes"},
     {"gitignore", ".gitignore"},
     {"tool-versions", ".tool-versions"},
     {"mix.exs.eex", "mix.exs"},
@@ -33,6 +34,8 @@ defmodule HobNew.Project do
     {"repo.ex.eex", "lib/app_name/repo.ex"},
     {"migrations_formatter.exs", "priv/repo/migrations/.formatter.exs"},
     {"create_notes.exs.eex", "priv/repo/migrations/20260101000000_create_notes.exs"},
+    {"env.sh", "rel/env.sh.eex"},
+    {"env.bat", "rel/env.bat.eex"},
     {"note_test.exs.eex", "test/app_name/note_test.exs"},
     {"data_case.ex.eex", "test/support/data_case.ex"},
     {"test_helper.exs.eex", "test/test_helper.exs"}
@@ -106,7 +109,7 @@ defmodule HobNew.Project do
 
     if Path.extname(template) == ".eex" do
       defp render(unquote(template), var!(assigns)),
-        do: unquote(EEx.compile_file(file, trim: true))
+        do: unquote(EEx.compile_file(file))
     else
       defp render(unquote(template), _assigns), do: unquote(File.read!(file))
     end

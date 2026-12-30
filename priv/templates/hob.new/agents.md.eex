@@ -10,8 +10,10 @@ with [hob](https://github.com/GenericJam/hob).
 - `lib/<%= @app %>/repo.ex` is the SQLite database, through Ecto.
 - `lib/<%= @app %>/note.ex` is an example of something the app keeps, with its
   test and migration. Replace all three.
-- `deps/hob` has hob's own docs for the version this app uses. Read those before
-  anything online.
+- `rel/` turns off Erlang distribution in a release, so that two copies can run.
+- hob's own docs come with it: in `deps/hob`, or in the checkout that `mix.exs`
+  points to. They match the version this app uses, so read them before anything
+  online.
 
 ## Rules
 
@@ -22,7 +24,8 @@ with [hob](https://github.com/GenericJam/hob).
 - **Two copies may run at once,** because people start apps twice. Don't keep
   state in a file that only one copy can write; use the database.
 - **Write only to the folders in `Hob.Paths`.** The app's own folder can be
-  read-only and is replaced by an update.
+  read-only and is replaced by an update. In development and tests those folders
+  are in `tmp/`, apart from the ones the installed app uses.
 - **File paths and line endings differ on Windows.** Build paths with `Path.join`,
   and don't call shell tools.
 - **Data from outside never becomes an atom.** Atoms are never freed.
@@ -35,4 +38,6 @@ with [hob](https://github.com/GenericJam/hob).
   the one in `test/<%= @app %>/note_test.exs`.
 - `mix ci` has to pass before a commit: compile without warnings, format, credo,
   tests.
-- Development uses `tmp/dev.db`. Delete the `tmp` folder to start afresh.
+- Development keeps its data in `tmp/dev`. Delete that folder to start afresh.
+- `MIX_ENV=prod mix run` uses the installed app's data. Set `HOB_HOME` to try a
+  production build without touching it.
