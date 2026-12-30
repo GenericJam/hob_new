@@ -34,9 +34,13 @@ defmodule HobNew.GeneratedProjectTest do
        %{folder: folder, home: home} do
     # Where an installed app would look, on Linux.
     installed = Path.join(home, "my_notes")
-    env = [{"XDG_DATA_HOME", home}, {"HOB_HOME", nil}, {"HOB_DATA_DIR", nil}]
+    hob_folders = ~w(HOB_HOME HOB_DATA_DIR HOB_CONFIG_DIR HOB_CACHE_DIR HOB_LOG_DIR)
+    env = [{"XDG_DATA_HOME", home} | Enum.map(hob_folders, &{&1, nil})]
 
     assert mix!(folder, ["ci"], env) =~ "1 property, 2 tests"
+    assert File.regular?(Path.join(folder, "tmp/test/data/app.db"))
+    refute File.exists?(installed), "tests touched the folder an installed app uses"
+
     mix!(folder, ["run", "-e", add("from development")], env)
     assert File.regular?(Path.join(folder, "tmp/dev/data/app.db"))
     refute File.exists?(installed), "development touched the folder an installed app uses"
@@ -60,9 +64,11 @@ defmodule HobNew.GeneratedProjectTest do
              notes = Enum.sort(for note <- MyNotes.Note.all(), do: note.body)
              IO.inspect({notes, Hob.Settings.get(:theme), MyNotes.Repo.config()[:pool_size]})
              IO.inspect(System.get_env("RELEASE_DISTRIBUTION"))
+             {:ok, asked_for} = MyNotes.Repo.init(:runtime, database: "other.db", pool_size: 10)
+             IO.inspect({asked_for[:database], asked_for[:pool_size]})
              """,
              env
-           ) =~ ~s({["one", "two"], "dark", 1}\n"none")
+           ) =~ ~s({["one", "two"], "dark", 1}\n"none"\n{"other.db", 1})
 
     assert File.regular?(Path.join(installed, "app.db"))
   end

@@ -18,11 +18,12 @@ In development and tests `config/config.exs` sets `HOB_HOME` to a folder in the
 project's `tmp/`, unless it is already set. That moves all of `Hob.Paths`, the
 database included. Only a `:prod` build uses the system's folders.
 
-The generated repo lets what the app configures win over `Hob.Storage`'s
-defaults, and those win over Ecto's. Merging hob's defaults last, as hob's guide
-shows, breaks the tests: Ecto's sandbox needs a second connection to migrate, and
-hob asks for one. Merging them first loses them, because Ecto has already filled
-in its own ten connections.
+The generated repo lets what the app configures or asks for win over
+`Hob.Storage`'s defaults. The number of connections is the exception. Ecto fills in
+ten before the repo sees its configuration, and nothing there tells its ten from
+the app's, so the repo reads that one setting from the app's own configuration and
+otherwise uses hob's one. Merging hob's defaults last, as hob's guide shows, breaks
+the tests: Ecto's sandbox needs a second connection to migrate.
 
 A `:prod` build logs from `:info` up, because at `:debug` Ecto logs the values it
 writes.

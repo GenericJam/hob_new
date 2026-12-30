@@ -26,7 +26,7 @@ defmodule HobNew.ProjectTest do
     check all(app <- app_names()) do
       for {path, content} <- files(app) do
         assert {:ok, ^path} = Path.safe_relative(path)
-        refute path =~ "app_name"
+        refute app != "app_name" and path =~ "app_name"
         if Path.extname(path) in [".ex", ".exs"], do: Code.string_to_quoted!(content)
       end
     end

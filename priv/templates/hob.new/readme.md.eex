@@ -17,7 +17,7 @@ your own. [AGENTS.md](AGENTS.md) says how the project works.
 |---|---|
 | `mix` in development | `tmp/dev/data/app.db` |
 | `mix test` | `tmp/test/data/app.db` |
-| Installed app, Linux | `~/.local/share/<%= @app %>/app.db`, or under `$XDG_DATA_HOME` |
+| Installed app, Linux | `~/.local/share/<%= @app %>/app.db`, or `$XDG_DATA_HOME/<%= @app %>/app.db` |
 | Installed app, macOS | `~/Library/Application Support/<%= @app %>/app.db` |
 | Installed app, Windows | `%LOCALAPPDATA%\<%= @app %>\app.db` |
 
