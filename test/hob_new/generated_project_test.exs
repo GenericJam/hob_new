@@ -30,11 +30,10 @@ defmodule HobNew.GeneratedProjectTest do
 
     case System.get_env("HOB_CHECKOUT") do
       nil -> install_and_run!(tmp)
-      checkout -> write!("my_notes", tmp, checkout)
+      checkout -> "my_notes" |> write!(tmp, checkout) |> mix!(["deps.get"])
     end
 
     folder = Path.join(tmp, "my_notes")
-    mix!(folder, ["deps.get"])
     %{tmp: tmp, folder: folder, home: Path.join(tmp, "home")}
   end
 
@@ -60,7 +59,7 @@ defmodule HobNew.GeneratedProjectTest do
     installed = Path.join(home, "my_notes")
     env = [{"XDG_DATA_HOME", home}, {"HOB_HOME", nil} | @no_screen]
 
-    assert mix!(folder, ["ci"], env) =~ "1 property, 8 tests"
+    assert mix!(folder, ["ci"], env) =~ "1 property, 9 tests"
     assert File.regular?(Path.join(folder, "tmp/test/my_notes/data/app.db"))
     refute File.exists?(installed), "tests touched the folder an installed app uses"
 
@@ -130,17 +129,51 @@ defmodule HobNew.GeneratedProjectTest do
     end
 
     # Closing the window ends the app: it would go on for ever, with nothing to see.
+    release!(folder, close(), env)
+
+    # While another copy of the app is writing, the window answers all the same. A note that
+    # is being saved is saved before the app ends.
     release!(
       folder,
       """
-      {:ok, _event, _windows} =
-        Hob.Runtime.dispatch_event(MyNotes.Window, %{type: :window_close_request, window_id: 1})
+      {:ok, other} = Exqlite.Sqlite3.open(MyNotes.Repo.config()[:database])
+      :ok = Exqlite.Sqlite3.execute(other, "BEGIN IMMEDIATE")
 
+      event = fn event ->
+        started = System.monotonic_time(:millisecond)
+        event = Map.put(event, :window_id, 1)
+        {:ok, _event, _windows} = Hob.Runtime.dispatch_event(MyNotes.Window, event)
+        true = System.monotonic_time(:millisecond) - started < 1000
+      end
+
+      assigns = fn ->
+        [%{root: {MyNotes.Window.Notes, assigns}}] = Hob.Runtime.windows(MyNotes.Window)
+        assigns
+      end
+
+      # Longer than Ecto waits.
+      event.(%{type: :submit, event: "add", value: "kept"})
+      event.(%{type: :window_close_request})
+      Process.sleep(7000)
+      %{body: "kept", saving: false, closing: false, error: "The note couldn't" <> _} = assigns.()
+
+      # Twice, as in a double click.
+      event.(%{type: :submit, event: "add", value: "kept"})
+      event.(%{type: :submit, event: "add", value: "kept"})
+      event.(%{type: :window_close_request})
+      Process.sleep(500)
+      %{saving: true} = assigns.()
+      :ok = Exqlite.Sqlite3.execute(other, "COMMIT")
       Process.sleep(60_000)
       raise "the app didn't end"
       """,
       env
     )
+
+    bodies = "IO.inspect(for note <- MyNotes.Note.all(), do: note.body)"
+    kept = release!(folder, bodies, env)
+    assert kept =~ ~s(["kept", )
+    refute kept =~ ~s("kept", "kept")
 
     damage!(installed)
 
@@ -148,6 +181,7 @@ defmodule HobNew.GeneratedProjectTest do
     unsolved = release!(folder, "false = Hob.Settings.loaded?()", env)
     assert unsolved =~ "[error] Your data can't be read"
     refute unsolved =~ "settings weren't saved"
+    release!(folder, close(), env)
 
     # Or it goes on when that is solved, by a click in the window for the problem.
     output =
@@ -211,7 +245,7 @@ defmodule HobNew.GeneratedProjectTest do
     for app <- ["note", "sandbox", "hob_notes", String.duplicate("long_app", 8)] do
       other = write!(app, tmp, System.get_env("HOB_CHECKOUT"))
       File.cp!(Path.join(folder, "mix.lock"), Path.join(other, "mix.lock"))
-      assert mix!(other, ["ci"], shared ++ @no_screen) =~ "1 property, 8 tests"
+      assert mix!(other, ["ci"], shared ++ @no_screen) =~ "1 property, 9 tests"
     end
   end
 
@@ -296,6 +330,16 @@ defmodule HobNew.GeneratedProjectTest do
         [first, _rest] = String.split(module, ".", parts: 2),
         uniq: true,
         do: Macro.underscore(first)
+  end
+
+  defp close do
+    """
+    {:ok, _event, _windows} =
+      Hob.Runtime.dispatch_event(MyNotes.Window, %{type: :window_close_request, window_id: 1})
+
+    Process.sleep(60_000)
+    raise "the app didn't end"
+    """
   end
 
   defp damage!(installed) do

@@ -38,7 +38,7 @@ defmodule Mix.Tasks.Hob.New do
     with {:ok, name} <- Name.parse(name),
          :ok <- name |> Project.files() |> Project.write(name.app) do
       Mix.shell().info("Made #{name.title} in the folder #{name.app}.")
-      next_steps(name, fetch?() and fetch(name.app))
+      next_steps(name, fetch?() and fetched?(name.app))
     else
       {:error, reason} -> Mix.raise("No app was made: #{reason}")
     end
@@ -56,11 +56,18 @@ defmodule Mix.Tasks.Hob.New do
   defp fetch?, do: Mix.shell().yes?("\nFetch the packages it needs now?")
 
   # Nobody can answer the other mix's questions, so it gets Hex without asking.
-  defp fetch(folder) do
+  defp fetched?(folder) do
     mix = System.find_executable("mix") || Mix.raise("There is no mix in the PATH.")
     args = ~w(do local.hex --force --if-missing + deps.get)
 
-    match?({_output, 0}, System.cmd(mix, args, cd: folder, into: IO.stream()))
+    case System.cmd(mix, args, cd: folder, into: IO.stream()) do
+      {_output, 0} ->
+        true
+
+      {_output, _status} ->
+        Mix.shell().error("\nThe packages couldn't be fetched. The app is made all the same.")
+        false
+    end
   end
 
   defp next_steps(name, fetched?) do

@@ -9,9 +9,10 @@ defmodule <%= @module %>.WindowTest do
   end
 
   test "a note that is written and added is kept and shown" do
-    window = start_runtime!(<%= @module %>.Window)
+    window = open()
     change(window, "typed", "Buy milk")
     click(window, "add")
+    wait(window)
 
     assert [%{body: "Buy milk"}] = <%= @module %>.Note.all()
     assert "Buy milk" in texts(window)
@@ -19,42 +20,82 @@ defmodule <%= @module %>.WindowTest do
   end
 
   test "Enter adds the note too" do
-    window = start_runtime!(<%= @module %>.Window)
+    window = open()
     submit(window, "add", "Buy bread")
+    wait(window)
 
     assert [%{body: "Buy bread"}] = <%= @module %>.Note.all()
   end
 
   test "an empty note isn't kept, and the window says so" do
-    window = start_runtime!(<%= @module %>.Window)
+    window = open()
     click(window, "add")
+    wait(window)
 
     assert "Error: Write something first." in texts(window)
     assert <%= @module %>.Note.all() == []
   end
 
-  test "a problem with the data is told, with a button for each choice" do
-    window = start_runtime!(<%= @module %>.Window, args: problem())
+  @tag :capture_log
+  test "a note that can't be saved stays in the field, and the window says so" do
+    window = open()
+    # Undone after the test, like all it does to the database.
+    <%= @module %>.Repo.query!("""
+    CREATE TRIGGER full BEFORE INSERT ON notes BEGIN SELECT RAISE(ABORT, 'full'); END
+    """)
 
-    assert ["Your data can't be read", "The file is damaged." | _] = texts(window)
-    assert %{label: "Start with no data"} = button(window, "choice-start_empty")
-    assert %{label: "Try again"} = button(window, "choice-retry")
-    assert %{clipboard_text: "not a database: \uFFFD"} = button(window, "copy")
+    submit(window, "add", "Buy milk")
+    wait(window)
+
+    assert "Error: The note couldn't be saved. Try again." in texts(window)
+    assert %{value: "Buy milk"} = element(window, "body")
+    assert %{disabled: false} = element(window, "add")
   end
 
-  test "the first click on a choice turns the choices off" do
-    window = start_runtime!(<%= @module %>.Window, args: problem())
-    click(window, "choose:retry")
+  test "a problem with the data is told, with a button for each choice" do
+    window = open(problem())
 
-    assert %{disabled: true} = button(window, "choice-retry")
-    assert %{disabled: true} = button(window, "choice-start_empty")
+    assert ["Your data can't be read", "The file is damaged." | _] = texts(window)
+    assert %{label: "Start with no data"} = element(window, "choice-start_empty")
+    assert %{label: "Try again"} = element(window, "choice-retry")
+    assert %{clipboard_text: "not a database: \uFFFD"} = element(window, "copy")
+  end
+
+  test "the first click on a choice turns the choices off, until it fails" do
+    window = open(problem())
+    click(window, "choose:retry")
+    assert %{disabled: true} = element(window, "choice-retry")
+    assert %{disabled: true} = element(window, "choice-start_empty")
+
+    send_view(window, {:solved, :failed})
+    assert %{disabled: false} = element(window, "choice-retry")
+    assert "That didn't work. Try again." in texts(window)
+  end
+
+  # The window has a name, so the app's own makes room for the test's.
+  defp open(args \\ []) do
+    :ok = Supervisor.terminate_child(<%= @module %>.Supervisor, <%= @module %>.Window)
+
+    on_exit(fn ->
+      {:ok, _window} = Supervisor.restart_child(<%= @module %>.Supervisor, <%= @module %>.Window)
+    end)
+
+    start_runtime!(<%= @module %>.Window, name: <%= @module %>.Window, args: args)
+  end
+
+  # Saving takes a moment.
+  defp wait(window) do
+    if assigns(window).saving do
+      Process.sleep(5)
+      wait(window)
+    end
   end
 
   defp texts(window) do
     for %{children: children} <- all(tree(window), type: :text), do: Enum.join(children)
   end
 
-  defp button(window, id), do: Map.new(find!(tree(window), id: id).attrs)
+  defp element(window, id), do: Map.new(find!(tree(window), id: id).attrs)
 
   defp problem do
     %Hob.Storage.Problem{

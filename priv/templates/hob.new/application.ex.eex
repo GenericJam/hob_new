@@ -13,8 +13,10 @@ defmodule <%= @module %>.Application do
 
   @impl true
   def start(_type, _args) do
+    children = [{Task.Supervisor, name: <%= @module %>.Tasks}]
+
     {:ok, supervisor} =
-      Supervisor.start_link([], strategy: :one_for_one, name: <%= @module %>.Supervisor)
+      Supervisor.start_link(children, strategy: :one_for_one, name: <%= @module %>.Supervisor)
 
     go_on(Hob.Storage.migrate(<%= @module %>.Repo))
     {:ok, supervisor}

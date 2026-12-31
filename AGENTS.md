@@ -75,7 +75,7 @@ When in doubt about a design, do what mob does.
 - `mix test --include display` packages the app, installs it in a folder of its own, and
   types a note into its window on a screen that nobody sees. It needs `xvfb-run`,
   `dbus-run-session`, `xdotool`, `xprop`, a software Vulkan driver and the tools of
-  `mix hob.release`, so CI doesn't run it. Run it after changing the window, the icon or
+  `mix hob.release`. CI runs it too. Run it after changing the window, the icon or
   `hob.exs`, and look at the window as well.
 
 - **Check effects, not exit codes.** Exit 0 says a command ran. Look at the file

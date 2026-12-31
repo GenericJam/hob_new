@@ -19,6 +19,10 @@ would have left hob without a way to start.
   takes the problem's place under the supervisor. It isn't opened beside it in the same
   runtime: a runtime that crashes starts again with its first arguments, and those would
   be a problem that is solved.
+- **A note is saved in a task,** which sends the window what came of it. While a callback of
+  a view runs, its window doesn't answer, and SQLite waits up to 5 seconds for another copy
+  of the app. The text stays until the note is saved. Closing the window waits for that; if it
+  fails, the window stays and says so. After 10 seconds a save counts as failed.
 - **The log has the problem's title only,** and the details at `:debug`, which an installed
   app doesn't log. They can hold some of what the person wrote.
 - **Closing the window ends the app.** hob goes on without windows, and an app that can't

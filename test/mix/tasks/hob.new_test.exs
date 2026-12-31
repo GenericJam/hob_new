@@ -24,6 +24,20 @@ defmodule Mix.Tasks.Hob.NewTest do
     assert next =~ "cd my_notes\n    mix deps.get\n    mix run --no-halt"
   end
 
+  test "says so when the packages can't be fetched, and what to do later", %{tmp_dir: tmp} do
+    path = System.fetch_env!("PATH")
+    on_exit(fn -> System.put_env("PATH", path) end)
+    File.write!(Path.join(tmp, "mix"), "#!/bin/sh\nexit 1\n")
+    File.chmod!(Path.join(tmp, "mix"), 0o755)
+    System.put_env("PATH", "#{tmp}:#{path}")
+
+    send(self(), {:mix_shell_input, :yes?, true})
+    File.cd!(tmp, fn -> New.run(["my_notes"]) end)
+
+    assert_received {:mix_shell, :error, ["\nThe packages couldn't be fetched." <> _]}
+    assert_received {:mix_shell, :info, ["\nNext:\n\n    cd my_notes\n    mix deps.get" <> _]}
+  end
+
   test "a name that can't be used makes nothing, and says why", %{tmp_dir: tmp} do
     assert_raise Mix.Error, ~r/"String" can't be an app name; use lowercase/, fn ->
       File.cd!(tmp, fn -> New.run(["String"]) end)

@@ -108,13 +108,17 @@ defmodule HobNew.Project do
   end
 
   defp write_all(files, folder) do
-    for {path, content} <- files do
+    Enum.reduce_while(files, :ok, fn {path, content}, :ok ->
       target = Path.join(folder, path)
-      File.mkdir_p!(Path.dirname(target))
-      File.write!(target, content)
-    end
 
-    :ok
+      with :ok <- File.mkdir_p(Path.dirname(target)),
+           :ok <- File.write(target, content) do
+        {:cont, :ok}
+      else
+        {:error, reason} ->
+          {:halt, {:error, "#{target} can't be written: #{:file.format_error(reason)}"}}
+      end
+    end)
   end
 
   # What the generated .formatter.exs imports from ecto, ecto_sql and stream_data,

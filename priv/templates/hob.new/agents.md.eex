@@ -3,14 +3,25 @@
 <%= @module %> is a desktop app for Linux, macOS and Windows, written in Elixir
 with [hob](https://github.com/GenericJam/hob).
 
-## Two traps in hob 0.1.0-rc.1
+## It looks like LiveView, and differs
 
-Neither gives an error when the app runs. Both go away with hob's next release.
+True of hob 0.1.0-rc.1. The first two go away with its next release.
 
 - **Write `{assigns.name}` in `~HOB`,** never `{@name}`, which shows nothing. The compiler
   only warns of an "undefined module attribute".
 - **Give `class` one string,** `class="flex gap-2"` or `class={"flex " <> more}`, never a
   list, which has no effect.
+- **There is no socket.** Callbacks get the assigns, a plain map, and return
+  `{:noreply, %{assigns | name: name}}`, or `{:close, assigns}`.
+- **A view has no `mount`.** Its first assigns are in `root(...)`, in `mount/1` of
+  `<%= @module %>.Window`.
+- **An event has atoms as keys:** `handle_event("typed", %{value: text}, assigns)`.
+- **There is no `phx-value-id`.** Put the id in the name: `phx-click={"delete:#{note.id}"}`.
+- **`send(self(), message)` and timers don't reach a view.** Only
+  `Hob.Runtime.send_view/3` does, called from another process.
+- **While a callback runs, the window doesn't answer.** Slow work, writing to the database
+  included, goes through `<%= @module %>.Window.run/4`.
+- **`handle_window_event(:close_request, event, assigns)`** is the close button.
 
 ## Where things are
 
@@ -34,19 +45,18 @@ Neither gives an error when the app runs. Both go away with hob's next release.
 ends the app.
 
 To use the window yourself, start `mix hob.server`, which prints how to connect to it
-with MCP. Its tools then start the app and act in it: `launch` with the command
-`mix run --no-halt`, `aria_snapshot` to read the window, `click` and `fill` with an `id`
-from `window.ex` or a label, `screenshot` to look, `logs`, and `stop`. After a change to the
-window, look at it: the tests see what is in it, but not whether it looks right.
+with MCP. Its tools then start the app and act in it: `launch` with
+`{"command": "mix run --no-halt", "headless": true}`, so that nothing opens on the screen of
+the person you work for, `aria_snapshot` to read the window, `click` and `fill` with an
+`id` from `window.ex` or a label, `screenshot` to look, `logs`, and `stop`. After a change
+to the window, look at it: the tests see what is in it, but not whether it looks right.
 
 ## Rules
 
 - **The app starts itself.** Whatever it needs to run belongs under
   `<%= @module %>.Application`, not in a Mix task. An installed app has no Mix.
-- **The window shows its assigns, and only `handle_event/3` and `handle_info/2` change
-  them.** `phx-click="add"` arrives as `handle_event("add", event, assigns)`, and what
-  is typed as `%{value: text}`. A field shows the `value` that you render, so a handler
-  that doesn't keep the new text refuses it.
+- **A field shows the `value` that you render,** so a handler that doesn't keep the new
+  text refuses it.
 - **Every control has an `id`** that stays the same, or it loses the focus and what is
   being typed.
 - **A class that hob doesn't know does nothing.** hob has a part of Tailwind's: see

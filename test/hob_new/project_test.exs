@@ -87,4 +87,17 @@ defmodule HobNew.ProjectTest do
     assert reason =~ "not a directory"
     assert File.read!(file) == "mine"
   end
+
+  test "write/2 says so when it may not write", %{tmp_dir: tmp} do
+    File.chmod!(tmp, 0o555)
+    on_exit(fn -> File.chmod!(tmp, 0o755) end)
+
+    # The folder itself, and one that would have to be made in it.
+    for folder <- [tmp, Path.join(tmp, "my_notes")] do
+      assert {:error, reason} = Project.write(files("my_notes"), folder)
+      assert reason =~ "can't be written: permission denied"
+    end
+
+    assert File.ls!(tmp) == []
+  end
 end
