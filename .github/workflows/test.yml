@@ -39,9 +39,24 @@ jobs:
 
       - run: mix ci
 
-      # Makes a project, runs its own checks, and starts two copies of its release.
+      # hob's native library links to the first two, also for an app that shows no window.
+      # The rest is for the display test: a screen that nobody sees, a Vulkan driver without
+      # a graphics card, and what `mix hob.release` checks with.
+      - name: Install what the generated project's tests need
+        run: >-
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          libxkbcommon0 libxkbcommon-x11-0
+          xvfb xauth dbus xdotool x11-utils libvulkan1 mesa-vulkan-drivers
+          dpkg-dev binutils desktop-file-utils appstream
+
+      # Installs the archive, makes a project with it, runs its own checks, and starts two
+      # copies of its release, without a screen. Then packages it, and types into its window.
       - name: The generated project
-        run: mix test --include generated test/hob_new/generated_project_test.exs
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: >-
+          VK_DRIVER_FILES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json)
+          mix test --include generated --include display test/hob_new/generated_project_test.exs
 
       # `app.start +` is needed: mix_audit doesn't start its YAML parser itself.
       - name: Audit deps

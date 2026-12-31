@@ -1,0 +1,143 @@
+defmodule <%= @module %>.WindowTest do
+  use <%= @module %>.DataCase
+
+  import ExUnit.CaptureLog
+  import Hob.Test
+  import Hob.Tree, only: [all: 2, find!: 2]
+
+  # One that goes on would save its note in the next test.
+  setup do: on_exit(&wait_for_tasks/0)
+
+  test "the app opens its window when it starts" do
+    assert %{windows: 1} = Hob.Runtime.info(<%= @module %>.Window)
+  end
+
+  test "a note that is written and added is kept and shown" do
+    window = open()
+    change(window, "typed", "Buy milk")
+    click(window, "add")
+    wait_for_tasks()
+
+    assert [%{body: "Buy milk"}] = <%= @module %>.Note.all()
+    assert "Buy milk" in texts(window)
+    assert assigns(window).body == ""
+  end
+
+  test "Enter adds the note too" do
+    window = open()
+    submit(window, "add", "Buy bread")
+    wait_for_tasks()
+
+    assert [%{body: "Buy bread"}] = <%= @module %>.Note.all()
+  end
+
+  test "a second click while a note is being saved doesn't add it again" do
+    view = <%= @module %>.Window.Notes
+    saving = %{body: "Buy milk", error: nil, notes: [], saving: true, closing: false}
+    view.handle_event("add", %{type: :click, event: "add", window_id: 1}, saving)
+    wait_for_tasks()
+
+    assert <%= @module %>.Note.all() == []
+  end
+
+  test "an empty note isn't kept, and the window says so" do
+    window = open()
+    click(window, "add")
+    wait_for_tasks()
+
+    assert "Error: Write something first." in texts(window)
+    assert <%= @module %>.Note.all() == []
+  end
+
+  test "what is written while an empty note is refused isn't blamed for it" do
+    window = open()
+    change(window, "typed", "Buy milk")
+    send_view(window, {{:added, ""}, {:error, :blank}})
+
+    assert %{body: "Buy milk", error: nil} = assigns(window)
+  end
+
+  test "work that ends when its window is gone is no error" do
+    no_window = 99
+
+    assert capture_log(fn ->
+             <%= @module %>.Window.run(:late, no_window, 1000, fn -> :done end)
+             wait_for_tasks()
+           end) == ""
+  end
+
+  @tag :capture_log
+  test "a note that can't be saved stays in the field, and the window says so" do
+    window = open()
+    # Undone after the test, like all it does to the database.
+    <%= @module %>.Repo.query!("""
+    CREATE TRIGGER full BEFORE INSERT ON notes BEGIN SELECT RAISE(ABORT, 'full'); END
+    """)
+
+    submit(window, "add", "Buy milk")
+    wait_for_tasks()
+
+    assert "Error: The note couldn't be saved. Try again." in texts(window)
+    assert %{value: "Buy milk"} = element(window, "body")
+    assert %{disabled: false} = element(window, "add")
+  end
+
+  test "a problem with the data is told, with a button for each choice" do
+    window = open(problem())
+
+    assert ["Your data can't be read", "The file is damaged." | _] = texts(window)
+    assert %{label: "Start with no data"} = element(window, "choice-start_empty")
+    assert %{label: "Try again"} = element(window, "choice-retry")
+    assert %{clipboard_text: "not a database: \uFFFD"} = element(window, "copy")
+  end
+
+  test "the first click on a choice turns the choices off, until it fails" do
+    window = open(problem())
+    click(window, "choose:retry")
+    assert %{disabled: true} = element(window, "choice-retry")
+    assert %{disabled: true} = element(window, "choice-start_empty")
+
+    send_view(window, {:solved, :failed})
+    assert %{disabled: false} = element(window, "choice-retry")
+    assert "That didn't work. Try again." in texts(window)
+  end
+
+  # The window has a name, so the app's own makes room for the test's.
+  defp open(args \\ []) do
+    :ok = Supervisor.terminate_child(<%= @module %>.Supervisor, <%= @module %>.Window)
+
+    on_exit(fn ->
+      {:ok, _window} = Supervisor.restart_child(<%= @module %>.Supervisor, <%= @module %>.Window)
+    end)
+
+    start_runtime!(<%= @module %>.Window, name: <%= @module %>.Window, args: args)
+  end
+
+  # A task has told the window before it ends.
+  defp wait_for_tasks do
+    if Task.Supervisor.children(<%= @module %>.Tasks) != [] do
+      Process.sleep(5)
+      wait_for_tasks()
+    end
+  end
+
+  defp texts(window) do
+    for %{children: children} <- all(tree(window), type: :text), do: Enum.join(children)
+  end
+
+  defp element(window, id), do: Map.new(find!(tree(window), id: id).attrs)
+
+  defp problem do
+    %Hob.Storage.Problem{
+      kind: :damaged,
+      title: "Your data can't be read",
+      text: "The file is damaged.",
+      choices: [start_empty: "Start with no data", retry: "Try again"],
+      database: "app.db",
+      file: "app.db",
+      copy: nil,
+      backups: "backups",
+      detail: "not a database: " <> <<255>>
+    }
+  end
+end

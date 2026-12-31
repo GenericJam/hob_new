@@ -1,1 +1,1 @@
-ExUnit.start(exclude: [:generated])
+ExUnit.start(exclude: [:generated, :display])

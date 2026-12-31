@@ -42,14 +42,15 @@ defmodule HobNew.Name do
 
   @elixir_apps ~w(eex elixir ex_unit hex iex logger mix)
 
-  @hob_apps ~w(hob hob_dev hob_new)
+  @hob_apps ~w(hob hob_components hob_dev hob_native hob_new)
 
   # Everything the generated mix.exs brings in, hob's own dependencies included. The
   # generated project's test notices one that is missing.
-  @dependency_apps ~w(bunt cc_precompiler credo db_connection decimal ecto ecto_sql ecto_sqlite3
-                      elixir_make ex_slop exqlite file_system jason mime phoenix phoenix_html
-                      phoenix_live_view phoenix_pubsub phoenix_template plug plug_crypto
-                      safe_rpc stream_data telemetry websock websock_adapter)
+  @dependency_apps ~w(bandit bunt cc_precompiler credo db_connection decimal ecto ecto_sql
+                      ecto_sqlite3 elixir_make ex_slop exqlite file_system hpax jason mime
+                      phoenix phoenix_html phoenix_live_view phoenix_pubsub phoenix_template plug
+                      plug_crypto rustler rustler_precompiled safe_rpc stream_data telemetry
+                      thousand_island websock websock_adapter)
 
   @apps @erlang_apps ++ @elixir_apps ++ @hob_apps ++ @dependency_apps
 
@@ -70,9 +71,9 @@ defmodule HobNew.Name do
 
   @app_modules Enum.map(@apps, &String.replace(&1, "_", ""))
 
-  # Defined by stream_data, whose application name doesn't give it away, and the
-  # name the generated tests give to Ecto.Adapters.SQL.
-  @dependency_modules ~w(exunitproperties sql)
+  # Defined by stream_data, whose application name doesn't give it away, and the names
+  # the generated project gives to Ecto.Adapters.SQL and Hob.Application.Identity.
+  @dependency_modules ~w(exunitproperties identity sql)
 
   @taken_modules Enum.uniq(@elixir_modules ++ @app_modules ++ @dependency_modules)
 

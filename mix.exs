@@ -1,3 +1,9 @@
+# An installed hob_new archive comes before this project's own modules, so `mix hob.new` in a
+# checkout would run the installed version. In the checkout, the checkout's code wins.
+for path <- :code.get_path(),
+    to_string(path) =~ ~r"/archives/hob_new(-[^/]*)?/",
+    do: Code.delete_path(to_string(path))
+
 defmodule HobNew.MixProject do
   use Mix.Project
 

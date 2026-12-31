@@ -1,7 +1,8 @@
 # A new app opens whatever state its data is in
 
 - Date: 2026-12-30
-- Status: accepted
+- Status: accepted; that a problem only reaches the log is superseded by
+  `2026-12-31-the-window-of-a-new-app.md`
 
 ## Context
 
