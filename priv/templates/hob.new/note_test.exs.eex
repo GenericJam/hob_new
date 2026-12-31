@@ -1,0 +1,24 @@
+defmodule <%= @module %>.NoteTest do
+  use <%= @module %>.DataCase
+  use ExUnitProperties
+
+  test "notes come back newest first" do
+    {:ok, _note} = <%= @module %>.Note.add("first")
+    {:ok, _note} = <%= @module %>.Note.add("second")
+
+    assert Enum.map(<%= @module %>.Note.all(), & &1.body) == ["second", "first"]
+  end
+
+  test "a blank note is refused and not kept" do
+    assert {:error, changeset} = <%= @module %>.Note.add("  ")
+    assert changeset.errors[:body]
+    assert <%= @module %>.Note.all() == []
+  end
+
+  property "a note is read back exactly as it was written" do
+    check all(body <- string(:printable, min_length: 1), String.trim(body) != "") do
+      {:ok, _note} = <%= @module %>.Note.add(body)
+      assert [%{body: ^body} | _older] = <%= @module %>.Note.all()
+    end
+  end
+end

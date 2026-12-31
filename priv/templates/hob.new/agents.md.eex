@@ -1,0 +1,56 @@
+# <%= @title %>: agent instructions
+
+<%= @module %> is a desktop app for Linux, macOS and Windows, written in Elixir
+with [hob](https://github.com/GenericJam/hob).
+
+## Where things are
+
+- `lib/<%= @app %>/application.ex` starts the app: the database is brought up to
+  date first, then the processes start.
+- `lib/<%= @app %>/repo.ex` is the SQLite database, through Ecto.
+- `lib/<%= @app %>/note.ex` is an example of something the app keeps, with its
+  test and migration. Replace all three.
+- `rel/` turns off Erlang distribution in a release, so that two copies can run.
+- hob's own docs come with it: in `deps/hob`, or in the checkout that `mix.exs`
+  points to. They match the version this app uses, so read them before anything
+  online.
+
+## Rules
+
+- **The app starts itself.** Whatever it needs to run belongs under
+  `<%= @module %>.Application`, not in a Mix task. An installed app has no Mix.
+- **A click is always `{:click, tag, info}`,** in the window's `handle_info/2`.
+  `info` is a map, `%{modifiers: []}` for a plain click. A menu item and its
+  shortcut send the same. Match `{:click, :save, _info}`, never `{:click, :save}`,
+  which misses every click.
+- **Never change a migration that has shipped.** It has already run on machines
+  you can't reach. Add a new one: `mix ecto.gen.migration name`.
+- **Two copies may run at once,** because people start apps twice. Don't keep
+  state in a file that only one copy can write; use the database.
+- **The app opens even if its data can't be used,** and then has no repo.
+  `<%= @module %>.Application` gets a problem with what the person can choose. For
+  now it only logs it. Code that
+  runs at start can't assume that the repo is there, and reading a setting raises
+  until it is: ask `Hob.Settings.loaded?/0` first.
+- **A migration of an existing database runs twice,** first on a copy. Don't do
+  anything outside the database in one. `VACUUM` doesn't work there,
+  `@disable_ddl_transaction` has no effect, and foreign keys are checked at the end.
+- **Write only to the folders in `Hob.Paths`.** The app's own folder can be
+  read-only and is replaced by an update. In development and tests those folders
+  are in `tmp/`, apart from the ones the installed app uses.
+- **File paths and line endings differ on Windows.** Build paths with `Path.join`,
+  and don't call shell tools.
+- **Data from outside never becomes an atom.** Atoms are never freed.
+
+## Tests
+
+- New behaviour comes with a test that fails without it.
+- Use `<%= @module %>.DataCase` for anything that touches the database.
+- Code that parses, validates, encodes or orders gets a `property` as well; copy
+  the one in `test/<%= @app %>/note_test.exs`.
+- `mix ci` has to pass before a commit: compile without warnings, format, credo,
+  tests.
+- Development keeps its data in `tmp/dev/<%= @app %>`. Delete that folder to start
+  afresh.
+- `MIX_ENV=prod mix run` uses the installed app's data. Set `HOB_HOME` to try a
+  production build without touching it.

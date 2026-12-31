@@ -10,7 +10,7 @@ a window on macOS, Windows and Linux.
 **The generator doesn't exist yet.** There is no `mix hob.new`, nothing is on
 Hex, and the rest of this page describes the plan.
 
-What works today is the check on the name of a new app, `HobNew.Name`. It
+The check on the name of a new app, `HobNew.Name`, works today. It
 refuses names that Elixir, Erlang, hob or Windows can't use, and works out the
 module name and window title:
 
@@ -21,6 +21,12 @@ iex> HobNew.Name.parse("my_notes")
 iex> HobNew.Name.parse("con")
 {:error, ~s("con" can't be a file or folder name on Windows; choose another name, such as my_con)}
 ```
+
+`HobNew.Project` makes the parts of a new project that need no window: the project
+file and checks, a repo with one migration that runs at start, tests, and an
+`AGENTS.md`. Nothing calls it for you yet. The project
+gets hob from GitHub, pinned to one commit, and **opens no window**: hob can't show a
+`Hob.Window` yet ([hob#12](https://github.com/GenericJam/hob/issues/12)).
 
 The generator needs hob itself first. The
 [roadmap](https://github.com/GenericJam/hob/issues/1) has the order of work.
@@ -67,15 +73,16 @@ defmodule MyApp.MainWindow do
     """
   end
 
-  def handle_info({:click, :save}, socket) do
+  def handle_info({:click, :save, _info}, socket) do
     {:noreply, assign(socket, :saved, socket.assigns.saved + 1)}
   end
 end
 ```
 
-Each window is a process. `on_click={:save}` sends it `{:click, :save}`, and so
-will a menu item. Menus come from a `menus/1` function next to `render/1`; how
-the items are written isn't settled.
+Each window is a process. `on_click={:save}` sends it `{:click, :save, info}`,
+where `info` is a map such as `%{modifiers: [:shift]}`, and so will a menu item
+and its shortcut. Menus come from a `menus/1` function next to `render/1`; how the
+items are written isn't settled.
 
 ## The three repos
 
@@ -91,7 +98,7 @@ You need the Erlang and Elixir versions in `.tool-versions`.
 
 ```bash
 mix setup   # get dependencies and turn on the git hooks
-mix ci      # everything CI checks except the dependency audit
+mix ci      # what CI checks, except the dependency audit and the generated project
 ```
 
 [AGENTS.md](https://github.com/GenericJam/hob_new/blob/main/AGENTS.md) has the rules, and `decisions/` the reasons behind them.

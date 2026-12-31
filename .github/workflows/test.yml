@@ -39,6 +39,10 @@ jobs:
 
       - run: mix ci
 
+      # Makes a project, runs its own checks, and starts two copies of its release.
+      - name: The generated project
+        run: mix test --include generated test/hob_new/generated_project_test.exs
+
       # `app.start +` is needed: mix_audit doesn't start its YAML parser itself.
       - name: Audit deps
         run: mix do app.start + deps.audit

@@ -1,0 +1,30 @@
+# <%= @title %>
+
+A desktop app in Elixir, made with [hob](https://github.com/GenericJam/hob).
+
+```bash
+mix deps.get
+mix ci        # compile, format, credo, tests
+iex -S mix    # start the app with a prompt
+```
+
+`<%= @module %>.Note` is an example of something the app keeps. Replace it with
+your own. [AGENTS.md](AGENTS.md) says how the project works.
+
+## Where the data is
+
+| | Database |
+|---|---|
+| `mix` in development | `tmp/dev/<%= @app %>/data/app.db` |
+| `mix test` | `tmp/test/<%= @app %>/data/app.db` |
+| Installed app, Linux | `~/.local/share/<%= @app %>/app.db`, or `$XDG_DATA_HOME/<%= @app %>/app.db` |
+| Installed app, macOS | `~/Library/Application Support/<%= @app %>/app.db` |
+| Installed app, Windows | `%LOCALAPPDATA%\<%= @app %>\app.db` |
+
+`MIX_ENV=prod mix run` uses the installed app's database. Set `HOB_HOME` to
+another folder to avoid that; the database is then in `<%= @app %>/data` below it.
+
+Pending migrations of an existing database run on a copy first, and only if all
+succeed on the database itself. The copies are kept in `backups` beside it, for the last three
+versions or fewer if the disk is full. A database that was replaced is kept there
+too, and never deleted.

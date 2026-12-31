@@ -1,0 +1,13 @@
+defmodule <%= @module %>.Repo do
+  @moduledoc """
+  The app's SQLite database.
+
+  Installed, it is in the system's folder for app data. In development and tests it
+  is in the project's `tmp/`.
+  """
+
+  use Ecto.Repo, otp_app: :<%= @app %>, adapter: Ecto.Adapters.SQLite3
+
+  @impl true
+  def init(_type, config), do: {:ok, Hob.Storage.repo_config(__MODULE__, config)}
+end
