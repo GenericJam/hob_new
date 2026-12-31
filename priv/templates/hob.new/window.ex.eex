@@ -1,0 +1,173 @@
+defmodule <%= @module %>.Window do
+  @moduledoc """
+  The app's window: the notes, or what is wrong with the data.
+
+  All that knows of windows is in this file. hob's next kind of window, `Hob.Window`,
+  can't be shown yet, and will replace `Hob.Application` and `Hob.View`.
+  """
+
+  use Hob.Application
+
+  # Change the id to one under a domain of yours before anybody installs the app, and
+  # never after that: the system knows the app by it. The icons are named after it, so
+  # run `mix hob.icon --platforms` then.
+  @impl Hob.Application
+  def identity do
+    Hob.Application.Identity.new!(id: "<%= @id %>", name: "<%= @title %>")
+  end
+
+  @doc "The first window. `<%= @module %>.Application` passes a problem with the data, if there is one."
+  @impl Hob.Application
+  def mount(%Hob.Storage.Problem{} = problem) do
+    {:ok,
+     [
+       window "<%= @title %>" do
+         size(600, 420)
+         root(<%= @module %>.Window.Problem, problem: problem, working: false, copied: false)
+       end
+     ]}
+  end
+
+  def mount(_args) do
+    {:ok,
+     [
+       window "<%= @title %>" do
+         size(600, 480)
+         min_size(360, 240)
+         root(<%= @module %>.Window.Notes, body: "", error: nil, notes: <%= @module %>.Note.all())
+       end
+     ]}
+  end
+end
+
+defmodule <%= @module %>.Window.Notes do
+  @moduledoc "The notes, with a field to add one."
+
+  use Hob.View
+
+  @impl Hob.View
+  def render(assigns) do
+    ~HOB"""
+    <div class="flex grow flex-col w-full h-full gap-4 p-6 bg-white text-slate-900">
+      <Hob.UI.field label="New note" error={assigns.error} class="flex flex-col gap-1">
+        <Hob.UI.input
+          id="body"
+          label="New note"
+          value={assigns.body}
+          focus_request={1}
+          phx-change="typed"
+          phx-submit="add"
+        />
+      </Hob.UI.field>
+      <div class="flex">
+        <Hob.UI.button id="add" label="Add" variant="primary" phx-click="add" />
+      </div>
+      <text :if={assigns.notes == []} class="text-slate-500">No notes yet.</text>
+      <scroll id="notes" class="flex flex-1 flex-col min-h-0 w-full">
+        <div :for={note <- assigns.notes} class="w-full py-2 border-b border-slate-200">
+          <text>{note.body}</text>
+        </div>
+      </scroll>
+    </div>
+    """
+  end
+
+  @impl Hob.View
+  def handle_event("typed", %{value: body}, assigns) do
+    {:noreply, %{assigns | body: body, error: nil}}
+  end
+
+  # Enter in the field brings the text along, a click on the button doesn't.
+  def handle_event("add", %{value: body}, assigns) when is_binary(body) do
+    add(%{assigns | body: body})
+  end
+
+  def handle_event("add", _click, assigns), do: add(assigns)
+
+  # hob keeps running without windows, so closing this one ends the app.
+  @impl Hob.View
+  def handle_window_event(:close_request, _event, assigns) do
+    System.stop()
+    {:close, assigns}
+  end
+
+  def handle_window_event(_event, _payload, assigns), do: {:noreply, assigns}
+
+  defp add(assigns) do
+    case <%= @module %>.Note.add(assigns.body) do
+      {:ok, _note} ->
+        {:noreply, %{assigns | body: "", error: nil, notes: <%= @module %>.Note.all()}}
+
+      {:error, _changeset} ->
+        {:noreply, %{assigns | error: "Write something first."}}
+    end
+  rescue
+    # Another copy of the app can keep the database for longer than Ecto waits.
+    Exqlite.Error ->
+      {:noreply, %{assigns | error: "The note couldn't be saved. Try again."}}
+  end
+end
+
+defmodule <%= @module %>.Window.Problem do
+  @moduledoc "What is wrong with the data, and a button for each thing the person can do."
+
+  use Hob.View
+
+  # The details can be long, and have bytes in them that aren't text.
+  @longest 100_000
+
+  @impl Hob.View
+  def render(assigns) do
+    ~HOB"""
+    <div class="flex grow flex-col w-full h-full gap-4 p-6 bg-white text-slate-900">
+      <text class="text-xl font-semibold">{assigns.problem.title}</text>
+      <scroll id="text" class="flex flex-1 flex-col min-h-0 w-full">
+        <text>{assigns.problem.text}</text>
+      </scroll>
+      <div class="flex flex-wrap gap-2">
+        <Hob.UI.button
+          :for={{choice, label} <- assigns.problem.choices}
+          id={"choice-#{choice}"}
+          label={label}
+          disabled={assigns.working}
+          phx-click={"choose:#{choice}"}
+        />
+        <Hob.UI.button
+          id="copy"
+          label={if assigns.copied, do: "Copied", else: "Copy the details"}
+          variant="ghost"
+          clipboard_text={details(assigns.problem)}
+          phx-clipboard-write="copied"
+        />
+      </div>
+    </div>
+    """
+  end
+
+  @impl Hob.View
+  def handle_event("copied", _event, assigns), do: {:noreply, %{assigns | copied: true}}
+
+  def handle_event("choose:" <> name, _event, %{working: false} = assigns) do
+    {choice, _label} =
+      Enum.find(assigns.problem.choices, fn {choice, _label} -> "#{choice}" == name end)
+
+    # In a process of its own: it can take a while, and ends in another window.
+    {:ok, _pid} = Task.start(<%= @module %>.Application, :solve, [assigns.problem, choice])
+    {:noreply, %{assigns | working: true}}
+  end
+
+  # The second click of a double click.
+  def handle_event("choose:" <> _name, _event, assigns), do: {:noreply, assigns}
+
+  @impl Hob.View
+  def handle_window_event(:close_request, _event, assigns) do
+    System.stop()
+    {:close, assigns}
+  end
+
+  def handle_window_event(_event, _payload, assigns), do: {:noreply, assigns}
+
+  defp details(problem) do
+    problem.detail |> String.replace_invalid() |> String.slice(0, @longest)
+  end
+end

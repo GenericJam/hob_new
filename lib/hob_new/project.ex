@@ -2,7 +2,7 @@ defmodule HobNew.Project do
   @moduledoc """
   The files of a new project.
 
-  `files/2` works them out in memory and `write!/2` puts them on disk, so a test
+  `files/2` works them out in memory and `write/2` puts them on disk, so a test
   can look at a project without making one.
 
   The templates are compiled into this module, because an installed archive has
@@ -28,38 +28,42 @@ defmodule HobNew.Project do
     {"gitignore", ".gitignore"},
     {"tool-versions", ".tool-versions"},
     {"mix.exs.eex", "mix.exs"},
+    {"hob.exs", "hob.exs"},
     {"config.exs.eex", "config/config.exs"},
     {"application.ex.eex", "lib/app_name/application.ex"},
     {"note.ex.eex", "lib/app_name/note.ex"},
     {"repo.ex.eex", "lib/app_name/repo.ex"},
+    {"window.ex.eex", "lib/app_name/window.ex"},
+    {"icon.png", "priv/branding/icon.png"},
     {"migrations_formatter.exs", "priv/repo/migrations/.formatter.exs"},
     {"create_notes.exs.eex", "priv/repo/migrations/20260101000000_create_notes.exs"},
     {"env.sh", "rel/env.sh.eex"},
     {"env.bat", "rel/env.bat.eex"},
     {"note_test.exs.eex", "test/app_name/note_test.exs"},
+    {"window_test.exs.eex", "test/app_name/window_test.exs"},
     {"data_case.ex.eex", "test/support/data_case.ex"},
     {"test_helper.exs.eex", "test/test_helper.exs"}
   ]
 
-  # hob isn't on Hex yet. A commit and not a branch, so that a project made today
-  # and one made tomorrow by the same archive are the same.
-  @hob [
-    git: "https://github.com/GenericJam/hob.git",
-    ref: "1ad14303aaf75efe88ddb62908d74dac81fb4163",
-    sparse: "apps/hob"
-  ]
-
-  @typedoc "Where the project gets hob from: the options of a Mix dependency, such as `[path: \"../hob/apps/hob\"]`."
-  @type hob_source :: keyword()
+  # "~> 0.1" wouldn't find a release candidate.
+  @hob_version "~> 0.1.0-rc.1"
+  @hob_packages [:hob, :hob_native, :hob_components]
 
   @doc """
   The project's files as `{path, content}`, with paths relative to its folder.
 
-  Without `hob_source` it gets hob from the commit this version was tried with.
+  The project gets hob from Hex or, for work on hob itself, from the checkout of its
+  repository at `hob_checkout`. That one builds the native library with Rust.
   """
-  @spec files(Name.t(), hob_source()) :: [{Path.t(), String.t()}]
-  def files(%Name{} = name, hob_source \\ @hob) do
-    assigns = [app: name.app, module: name.module, title: name.title, hob_source: hob_source]
+  @spec files(Name.t(), Path.t() | nil) :: [{Path.t(), binary()}]
+  def files(%Name{} = name, hob_checkout \\ nil) do
+    assigns = [
+      app: name.app,
+      module: name.module,
+      title: name.title,
+      id: id(name),
+      hob: for(package <- @hob_packages, do: {package, source(package, hob_checkout)})
+    ]
 
     for {template, path} <- @files do
       path = String.replace(path, "app_name", name.app)
@@ -67,27 +71,43 @@ defmodule HobNew.Project do
     end
   end
 
+  # example.com belongs to nobody, so the id is valid and can't be somebody else's.
+  defp id(name) do
+    "com.example." <> (name.app |> String.split("_", trim: true) |> Enum.join("-"))
+  end
+
+  defp source(_package, nil), do: inspect(@hob_version)
+
+  # hob_dev names hob too, by its version.
+  defp source(package, checkout) do
+    path = Path.join([Path.expand(checkout), "apps", Atom.to_string(package)])
+    "path: #{inspect(path)}, override: true"
+  end
+
   @doc """
   Writes `files` into `folder`, which must not exist or be empty.
 
-  Checking first means a mistyped path can't overwrite someone's work.
+  Checking first means a mistyped name can't overwrite someone's work. The error is a
+  sentence to show to the person who typed it.
   """
-  @spec write!([{Path.t(), String.t()}], Path.t()) :: :ok
-  def write!(files, folder) do
+  @spec write([{Path.t(), binary()}], Path.t()) :: :ok | {:error, String.t()}
+  def write(files, folder) do
     case File.ls(folder) do
-      {:ok, [_ | _]} ->
-        raise File.Error, reason: :eexist, action: "make a project in", path: folder
-
       {:ok, []} ->
-        :ok
+        write_all(files, folder)
 
       {:error, :enoent} ->
-        :ok
+        write_all(files, folder)
+
+      {:ok, _names} ->
+        {:error, "the folder #{folder} isn't empty; choose another name, or empty it first"}
 
       {:error, reason} ->
-        raise File.Error, reason: reason, action: "make a project in", path: folder
+        {:error, "#{folder} can't be the project's folder: #{:file.format_error(reason)}"}
     end
+  end
 
+  defp write_all(files, folder) do
     for {path, content} <- files do
       target = Path.join(folder, path)
       File.mkdir_p!(Path.dirname(target))
