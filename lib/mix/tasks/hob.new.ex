@@ -40,7 +40,7 @@ defmodule Mix.Tasks.Hob.New do
       Mix.shell().info("Made #{name.title} in the folder #{name.app}.")
       next_steps(name, fetch?() and fetched?(name.app))
     else
-      {:error, reason} -> Mix.raise("No app was made: #{reason}")
+      {:error, reason} -> Mix.raise(reason)
     end
   end
 

@@ -37,15 +37,33 @@ defmodule <%= @module %>.Application do
   main window, or to the next problem.
 
   `choice` is one from `problem.choices`. Call it in a task: it can take a while. A
-  second call waits for the first, and does nothing once the data can be used.
+  second call waits for the first, and does nothing once the data can be used. If the
+  window is closed meanwhile, this is still finished, and then the app ends.
   """
   @spec solve(Hob.Storage.Problem.t(), Hob.Storage.Problem.choice()) :: :ok
   def solve(problem, choice) do
     :global.trans({__MODULE__, self()}, fn ->
       if Process.whereis(<%= @module %>.Repo),
         do: :ok,
-        else: go_on(Hob.Storage.solve(<%= @module %>.Repo, problem, choice))
+        else: <%= @module %>.Repo |> Hob.Storage.solve(problem, choice) |> go_on_or_stop()
     end)
+  end
+
+  defp go_on_or_stop(result) do
+    if Hob.Runtime.windows(<%= @module %>.Window) == [], do: System.stop(), else: go_on(result)
+  end
+
+  @doc "Ends the app in ten seconds, if `solve/2` hasn't by then."
+  @spec stop_later() :: :ok
+  def stop_later do
+    {:ok, _timer} = :timer.apply_after(10_000, __MODULE__, :stop_if_closed, [])
+    :ok
+  end
+
+  @doc false
+  @spec stop_if_closed() :: :ok
+  def stop_if_closed do
+    if Hob.Runtime.windows(<%= @module %>.Window) == [], do: System.stop(), else: :ok
   end
 
   defp go_on({:ok, _updated}) do

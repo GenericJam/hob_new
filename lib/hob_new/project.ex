@@ -108,17 +108,30 @@ defmodule HobNew.Project do
   end
 
   defp write_all(files, folder) do
-    Enum.reduce_while(files, :ok, fn {path, content}, :ok ->
-      target = Path.join(folder, path)
+    case Enum.find_value(files, &problem(&1, folder)) do
+      nil -> :ok
+      problem -> {:error, problem <> incomplete(folder)}
+    end
+  end
 
-      with :ok <- File.mkdir_p(Path.dirname(target)),
-           :ok <- File.write(target, content) do
-        {:cont, :ok}
-      else
-        {:error, reason} ->
-          {:halt, {:error, "#{target} can't be written: #{:file.format_error(reason)}"}}
-      end
-    end)
+  # Writes one file, and says what went wrong, if anything did.
+  defp problem({path, content}, folder) do
+    file = Path.join(folder, path)
+    parent = Path.dirname(file)
+
+    with {_parent, :ok} <- {parent, File.mkdir_p(parent)},
+         {_file, :ok} <- {file, File.write(file, content)} do
+      nil
+    else
+      {path, {:error, reason}} -> "#{path} can't be made: #{:file.format_error(reason)}"
+    end
+  end
+
+  defp incomplete(folder) do
+    case File.ls(folder) do
+      {:ok, [_ | _]} -> "; the folder #{folder} is there, but incomplete, and can be deleted"
+      _nothing_made -> ""
+    end
   end
 
   # What the generated .formatter.exs imports from ecto, ecto_sql and stream_data,

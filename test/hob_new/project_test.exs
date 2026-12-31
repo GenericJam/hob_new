@@ -92,12 +92,23 @@ defmodule HobNew.ProjectTest do
     File.chmod!(tmp, 0o555)
     on_exit(fn -> File.chmod!(tmp, 0o755) end)
 
-    # The folder itself, and one that would have to be made in it.
-    for folder <- [tmp, Path.join(tmp, "my_notes")] do
-      assert {:error, reason} = Project.write(files("my_notes"), folder)
-      assert reason =~ "can't be written: permission denied"
-    end
+    assert {:error, reason} = Project.write(files("my_notes"), tmp)
+    assert reason == "#{tmp}/AGENTS.md can't be made: permission denied"
+
+    folder = Path.join(tmp, "my_notes")
+    assert {:error, reason} = Project.write(files("my_notes"), folder)
+    assert reason == "#{folder} can't be made: permission denied"
 
     assert File.ls!(tmp) == []
+  end
+
+  test "write/2 says that a project it couldn't finish is incomplete", %{tmp_dir: tmp} do
+    folder = Path.join(tmp, "my_notes")
+    files = [{"lib", "a file"}, {"lib/window.ex", "in a folder of that name"}]
+
+    assert {:error, reason} = Project.write(files, folder)
+    assert reason =~ "#{folder}/lib can't be made: "
+    assert reason =~ "the folder #{folder} is there, but incomplete, and can be deleted"
+    assert File.ls!(folder) == ["lib"]
   end
 end

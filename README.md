@@ -39,7 +39,7 @@ use is refused with a reason:
 
 ```text
 $ mix hob.new con
-** (Mix) No app was made: "con" can't be a file or folder name on Windows; choose another name, such as my_con
+** (Mix) "con" can't be a file or folder name on Windows; choose another name, such as my_con
 ```
 
 ### What is missing

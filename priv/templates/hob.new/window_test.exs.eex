@@ -1,8 +1,12 @@
 defmodule <%= @module %>.WindowTest do
   use <%= @module %>.DataCase
 
+  import ExUnit.CaptureLog
   import Hob.Test
   import Hob.Tree, only: [all: 2, find!: 2]
+
+  # One that goes on would save its note in the next test.
+  setup do: on_exit(&wait_for_tasks/0)
 
   test "the app opens its window when it starts" do
     assert %{windows: 1} = Hob.Runtime.info(<%= @module %>.Window)
@@ -12,7 +16,7 @@ defmodule <%= @module %>.WindowTest do
     window = open()
     change(window, "typed", "Buy milk")
     click(window, "add")
-    wait(window)
+    wait_for_tasks()
 
     assert [%{body: "Buy milk"}] = <%= @module %>.Note.all()
     assert "Buy milk" in texts(window)
@@ -22,26 +26,44 @@ defmodule <%= @module %>.WindowTest do
   test "Enter adds the note too" do
     window = open()
     submit(window, "add", "Buy bread")
-    wait(window)
+    wait_for_tasks()
 
     assert [%{body: "Buy bread"}] = <%= @module %>.Note.all()
   end
 
   test "a second click while a note is being saved doesn't add it again" do
     view = <%= @module %>.Window.Notes
-    saving = %{body: "Buy milk", saving: true}
-    click = %{type: :click, event: "add", window_id: 1}
+    saving = %{body: "Buy milk", error: nil, notes: [], saving: true, closing: false}
+    view.handle_event("add", %{type: :click, event: "add", window_id: 1}, saving)
+    wait_for_tasks()
 
-    assert view.handle_event("add", click, saving) == {:noreply, saving}
+    assert <%= @module %>.Note.all() == []
   end
 
   test "an empty note isn't kept, and the window says so" do
     window = open()
     click(window, "add")
-    wait(window)
+    wait_for_tasks()
 
     assert "Error: Write something first." in texts(window)
     assert <%= @module %>.Note.all() == []
+  end
+
+  test "what is written while an empty note is refused isn't blamed for it" do
+    window = open()
+    change(window, "typed", "Buy milk")
+    send_view(window, {{:added, ""}, {:error, :blank}})
+
+    assert %{body: "Buy milk", error: nil} = assigns(window)
+  end
+
+  test "work that ends when its window is gone is no error" do
+    no_window = 99
+
+    assert capture_log(fn ->
+             <%= @module %>.Window.run(:late, no_window, 1000, fn -> :done end)
+             wait_for_tasks()
+           end) == ""
   end
 
   @tag :capture_log
@@ -53,7 +75,7 @@ defmodule <%= @module %>.WindowTest do
     """)
 
     submit(window, "add", "Buy milk")
-    wait(window)
+    wait_for_tasks()
 
     assert "Error: The note couldn't be saved. Try again." in texts(window)
     assert %{value: "Buy milk"} = element(window, "body")
@@ -91,11 +113,11 @@ defmodule <%= @module %>.WindowTest do
     start_runtime!(<%= @module %>.Window, name: <%= @module %>.Window, args: args)
   end
 
-  # Saving takes a moment.
-  defp wait(window) do
-    if assigns(window).saving do
+  # A task has told the window before it ends.
+  defp wait_for_tasks do
+    if Task.Supervisor.children(<%= @module %>.Tasks) != [] do
       Process.sleep(5)
-      wait(window)
+      wait_for_tasks()
     end
   end
 

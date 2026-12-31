@@ -52,7 +52,11 @@ jobs:
       # Installs the archive, makes a project with it, runs its own checks, and starts two
       # copies of its release, without a screen. Then packages it, and types into its window.
       - name: The generated project
-        run: mix test --include generated --include display test/hob_new/generated_project_test.exs
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: >-
+          VK_DRIVER_FILES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json)
+          mix test --include generated --include display test/hob_new/generated_project_test.exs
 
       # `app.start +` is needed: mix_audit doesn't start its YAML parser itself.
       - name: Audit deps

@@ -23,6 +23,9 @@ would have left hob without a way to start.
   a view runs, its window doesn't answer, and SQLite waits up to 5 seconds for another copy
   of the app. The text stays until the note is saved. Closing the window waits for that; if it
   fails, the window stays and says so. After 10 seconds a save counts as failed.
+- **A choice about a problem is finished, when its window is closed meanwhile,** for up to 10
+  seconds. Then the app ends, and no other window opens. It can't be finished while the app is
+  already stopping, in `prep_stop/1`: hob starts applications for it, and Erlang refuses that.
 - **The log has the problem's title only,** and the details at `:debug`, which an installed
   app doesn't log. They can hold some of what the person wrote.
 - **Closing the window ends the app.** hob goes on without windows, and an app that can't

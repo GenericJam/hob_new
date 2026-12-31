@@ -59,7 +59,7 @@ defmodule HobNew.GeneratedProjectTest do
     installed = Path.join(home, "my_notes")
     env = [{"XDG_DATA_HOME", home}, {"HOB_HOME", nil} | @no_screen]
 
-    assert mix!(folder, ["ci"], env) =~ "1 property, 10 tests"
+    assert mix!(folder, ["ci"], env) =~ "1 property, 12 tests"
     assert File.regular?(Path.join(folder, "tmp/test/my_notes/data/app.db"))
     refute File.exists?(installed), "tests touched the folder an installed app uses"
 
@@ -85,7 +85,7 @@ defmodule HobNew.GeneratedProjectTest do
     assert "bandit" in names
     assert for(name <- names, match?({:ok, _name}, Name.parse(name)), do: name) == []
 
-    mix!(folder, ["release"], [{"MIX_ENV", "prod"} | env])
+    make_release!(folder, env)
 
     logs =
       ["one", "two"]
@@ -170,7 +170,14 @@ defmodule HobNew.GeneratedProjectTest do
 
     bodies = "IO.inspect(for note <- MyNotes.Note.all(), do: note.body)"
     assert release!(folder, bodies, env) =~ ~s(["kept", )
+  end
 
+  @tag :generated
+  test "goes on from damaged data, by what the person chooses", %{tmp: tmp, folder: folder} do
+    home = Path.join(tmp, "damaged")
+    installed = Path.join(home, "my_notes")
+    env = [{"XDG_DATA_HOME", home}, {"HOB_HOME", nil} | @no_screen]
+    make_release!(folder, env)
     damage!(installed)
 
     # The app still opens, says what is wrong, and can be closed without an answer.
@@ -178,6 +185,15 @@ defmodule HobNew.GeneratedProjectTest do
     assert unsolved =~ "[error] Your data can't be read"
     refute unsolved =~ "settings weren't saved"
     release!(folder, close(), env)
+
+    # Closing it while a choice is carried out: that is finished first, if it takes less
+    # than ten seconds. The lock holds it up.
+    release!(folder, choose_and_close(), env)
+    release_lock = "Process.sleep(1000)\ntrue = :global.del_lock(lock)\n"
+    output = release!(folder, choose_and_close(release_lock), env)
+    assert output =~ "create table notes"
+    refute output =~ "another window"
+    damage!(installed)
 
     # Or it goes on when that is solved, by a click in the window for the problem.
     output =
@@ -241,7 +257,7 @@ defmodule HobNew.GeneratedProjectTest do
     for app <- ["note", "sandbox", "hob_notes", String.duplicate("long_app", 8)] do
       other = write!(app, tmp, System.get_env("HOB_CHECKOUT"))
       File.cp!(Path.join(folder, "mix.lock"), Path.join(other, "mix.lock"))
-      assert mix!(other, ["ci"], shared ++ @no_screen) =~ "1 property, 10 tests"
+      assert mix!(other, ["ci"], shared ++ @no_screen) =~ "1 property, 12 tests"
     end
   end
 
@@ -328,6 +344,12 @@ defmodule HobNew.GeneratedProjectTest do
         do: Macro.underscore(first)
   end
 
+  # Both tests that need it can run alone.
+  defp make_release!(folder, env) do
+    if not File.exists?(program(folder)),
+      do: mix!(folder, ["release"], [{"MIX_ENV", "prod"} | env])
+  end
+
   defp close do
     """
     {:ok, _event, _windows} =
@@ -338,8 +360,32 @@ defmodule HobNew.GeneratedProjectTest do
     """
   end
 
+  defp choose_and_close(meanwhile \\ "") do
+    """
+    lock = {MyNotes.Application, self()}
+    true = :global.set_lock(lock)
+
+    for event <- [%{type: :click, event: "choose:start_empty"}, %{type: :window_close_request}] do
+      event = Map.put(event, :window_id, 1)
+      {:ok, _event, _windows} = Hob.Runtime.dispatch_event(MyNotes.Window, event)
+    end
+
+    spawn(fn ->
+      for _look <- Stream.cycle([1]) do
+        if Hob.Runtime.windows(MyNotes.Window) != [], do: IO.puts("another window")
+        Process.sleep(2)
+      end
+    end)
+
+    #{meanwhile}
+    Process.sleep(60_000)
+    raise "the app didn't end"
+    """
+  end
+
   defp damage!(installed) do
     database = Path.join(installed, "app.db")
+    File.mkdir_p!(installed)
     for file <- Path.wildcard(database <> "*"), do: File.rm!(file)
     File.write!(database, String.duplicate("not a database ", 1000))
   end

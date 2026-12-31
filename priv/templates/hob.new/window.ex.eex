@@ -66,7 +66,8 @@ defmodule <%= @module %>.Window do
           end
 
         # A plain message to a view doesn't arrive: `send_view/3` is the way.
-        {:ok, _windows} = Hob.Runtime.send_view(<%= @module %>.Window, window_id, {tag, result})
+        # It says so if the window is gone, and then nobody waits for the result.
+        Hob.Runtime.send_view(<%= @module %>.Window, window_id, {tag, result})
       end)
 
     :ok
@@ -127,23 +128,22 @@ defmodule <%= @module %>.Window.Notes do
   def handle_event("add", event, assigns) do
     body = event[:value] || assigns.body
 
-    <%= @module %>.Window.run({:added, body}, event.window_id, @save_limit, fn ->
-      with {:ok, _note} <- <%= @module %>.Note.add(body), do: {:ok, <%= @module %>.Note.all()}
-    end)
+    add = fn -> <%= @module %>.Note.add(body) end
+    <%= @module %>.Window.run({:added, body}, event.window_id, @save_limit, add)
 
     {:noreply, %{assigns | body: body, error: nil, saving: true}}
   end
 
   @impl Hob.View
-  def handle_info({{:added, body}, {:ok, notes}}, assigns) do
+  def handle_info({{:added, body}, {:ok, note}}, assigns) do
     # What was written meanwhile stays.
     left = if assigns.body == body, do: "", else: assigns.body
-    assigns = %{assigns | body: left, notes: notes, saving: false}
+    assigns = %{assigns | body: left, notes: [note | assigns.notes], saving: false}
     if assigns.closing, do: close(assigns), else: {:noreply, assigns}
   end
 
-  def handle_info({{:added, _body}, {:error, _changeset}}, assigns) do
-    {:noreply, not_added(assigns, "Write something first.")}
+  def handle_info({{:added, body}, {:error, _changeset}}, assigns) do
+    {:noreply, not_added(assigns, if(assigns.body == body, do: "Write something first."))}
   end
 
   def handle_info({{:added, _body}, :failed}, assigns) do
@@ -233,9 +233,10 @@ defmodule <%= @module %>.Window.Problem do
 
   def handle_info(_message, assigns), do: {:noreply, assigns}
 
+  # `solve/2` ends the app when it is done, and finds the window closed.
   @impl Hob.View
   def handle_window_event(:close_request, _event, assigns) do
-    System.stop()
+    if assigns.working, do: <%= @module %>.Application.stop_later(), else: System.stop()
     {:close, assigns}
   end
 
