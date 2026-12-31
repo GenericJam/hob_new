@@ -30,6 +30,8 @@ When in doubt about a design, do what mob does.
 - **A generated project passes its own tests, and opens its window from the app
   itself.** Generate one, run `mix test` in it and start it. A test that only
   compares template text proves neither.
+- **hob is pinned to a commit** in `HobNew.Project`. Moving it on is a change of its
+  own: run the generated project's test with it.
 - **Generate outside this checkout.** Credo also reads the `.credo.exs` of every
   folder above a project, so one made in `tmp/` here is judged by our rules and
   not its own.
@@ -59,10 +61,11 @@ When in doubt about a design, do what mob does.
   ```
 
 - Run the generated project's test after changing a template. It isn't part of
-  `mix ci`, because it needs a checkout of hob and compiles SQLite:
+  `mix ci`, because it fetches hob and compiles a whole project. CI runs it as well:
 
   ```bash
-  HOB_PATH=/path/to/hob mix test --include generated
+  mix test --include generated                            # hob from the pinned commit
+  HOB_CHECKOUT=/path/to/hob mix test --include generated  # or from a checkout
   ```
 
 - **Check effects, not exit codes.** Exit 0 says a command ran. Look at the file

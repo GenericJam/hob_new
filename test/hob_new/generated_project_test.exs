@@ -4,9 +4,10 @@ defmodule HobNew.GeneratedProjectTest do
   alias HobNew.Name
   alias HobNew.Project
 
-  # Needs a checkout of hob with Hob.Storage in it, and compiles SQLite:
+  # Fetches hob and compiles a whole project, so it isn't part of `mix ci`:
   #
-  #     HOB_PATH=/path/to/hob mix test --include generated
+  #     mix test --include generated
+  #     HOB_CHECKOUT=/path/to/hob mix test --include generated
   @moduletag :generated
   @moduletag timeout: :timer.minutes(15)
 
@@ -22,10 +23,16 @@ defmodule HobNew.GeneratedProjectTest do
     File.mkdir_p!(tmp)
     on_exit(fn -> File.rm_rf!(tmp) end)
 
-    hob = System.get_env("HOB_PATH") || flunk("set HOB_PATH to a checkout of hob")
     {:ok, name} = Name.parse("my_notes")
     folder = Path.join(tmp, "my_notes")
-    :ok = name |> Project.files(path: Path.expand(hob)) |> Project.write!(folder)
+
+    files =
+      case System.get_env("HOB_CHECKOUT") do
+        nil -> Project.files(name)
+        checkout -> Project.files(name, path: Path.expand("apps/hob", checkout))
+      end
+
+    :ok = Project.write!(files, folder)
     mix!(folder, ["deps.get"])
     %{folder: folder, home: Path.join(tmp, "home")}
   end

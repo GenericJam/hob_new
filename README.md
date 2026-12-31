@@ -24,8 +24,9 @@ iex> HobNew.Name.parse("con")
 
 `HobNew.Project` makes the parts of a new project that need no window: the project
 file and checks, a repo with one migration that runs at start, tests, and an
-`AGENTS.md`. Nothing calls it for you yet, and the project it makes needs a
-checkout of hob that has `Hob.Storage`.
+`AGENTS.md`. Nothing calls it for you yet. The project
+gets hob from GitHub, pinned to one commit, and **opens no window**: hob can't show a
+`Hob.Window` yet ([hob#12](https://github.com/GenericJam/hob/issues/12)).
 
 The generator needs hob itself first. The
 [roadmap](https://github.com/GenericJam/hob/issues/1) has the order of work.

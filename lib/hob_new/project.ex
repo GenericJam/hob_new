@@ -41,14 +41,24 @@ defmodule HobNew.Project do
     {"test_helper.exs.eex", "test/test_helper.exs"}
   ]
 
-  @typedoc "Where the project gets hob from: the options of a Mix dependency, such as `[path: \"../hob\"]`."
+  # hob isn't on Hex yet. A commit and not a branch, so that a project made today
+  # and one made tomorrow by the same archive are the same.
+  @hob [
+    git: "https://github.com/GenericJam/hob.git",
+    ref: "1ad14303aaf75efe88ddb62908d74dac81fb4163",
+    sparse: "apps/hob"
+  ]
+
+  @typedoc "Where the project gets hob from: the options of a Mix dependency, such as `[path: \"../hob/apps/hob\"]`."
   @type hob_source :: keyword()
 
   @doc """
   The project's files as `{path, content}`, with paths relative to its folder.
+
+  Without `hob_source` it gets hob from the commit this version was tried with.
   """
   @spec files(Name.t(), hob_source()) :: [{Path.t(), String.t()}]
-  def files(%Name{} = name, hob_source) do
+  def files(%Name{} = name, hob_source \\ @hob) do
     assigns = [app: name.app, module: name.module, title: name.title, hob_source: hob_source]
 
     for {template, path} <- @files do
