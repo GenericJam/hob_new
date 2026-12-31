@@ -27,6 +27,14 @@ defmodule <%= @module %>.WindowTest do
     assert [%{body: "Buy bread"}] = <%= @module %>.Note.all()
   end
 
+  test "a second click while a note is being saved doesn't add it again" do
+    view = <%= @module %>.Window.Notes
+    saving = %{body: "Buy milk", saving: true}
+    click = %{type: :click, event: "add", window_id: 1}
+
+    assert view.handle_event("add", click, saving) == {:noreply, saving}
+  end
+
   test "an empty note isn't kept, and the window says so" do
     window = open()
     click(window, "add")

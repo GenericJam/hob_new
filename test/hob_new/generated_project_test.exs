@@ -59,7 +59,7 @@ defmodule HobNew.GeneratedProjectTest do
     installed = Path.join(home, "my_notes")
     env = [{"XDG_DATA_HOME", home}, {"HOB_HOME", nil} | @no_screen]
 
-    assert mix!(folder, ["ci"], env) =~ "1 property, 9 tests"
+    assert mix!(folder, ["ci"], env) =~ "1 property, 10 tests"
     assert File.regular?(Path.join(folder, "tmp/test/my_notes/data/app.db"))
     refute File.exists?(installed), "tests touched the folder an installed app uses"
 
@@ -157,8 +157,6 @@ defmodule HobNew.GeneratedProjectTest do
       Process.sleep(7000)
       %{body: "kept", saving: false, closing: false, error: "The note couldn't" <> _} = assigns.()
 
-      # Twice, as in a double click.
-      event.(%{type: :submit, event: "add", value: "kept"})
       event.(%{type: :submit, event: "add", value: "kept"})
       event.(%{type: :window_close_request})
       Process.sleep(500)
@@ -171,9 +169,7 @@ defmodule HobNew.GeneratedProjectTest do
     )
 
     bodies = "IO.inspect(for note <- MyNotes.Note.all(), do: note.body)"
-    kept = release!(folder, bodies, env)
-    assert kept =~ ~s(["kept", )
-    refute kept =~ ~s("kept", "kept")
+    assert release!(folder, bodies, env) =~ ~s(["kept", )
 
     damage!(installed)
 
@@ -245,7 +241,7 @@ defmodule HobNew.GeneratedProjectTest do
     for app <- ["note", "sandbox", "hob_notes", String.duplicate("long_app", 8)] do
       other = write!(app, tmp, System.get_env("HOB_CHECKOUT"))
       File.cp!(Path.join(folder, "mix.lock"), Path.join(other, "mix.lock"))
-      assert mix!(other, ["ci"], shared ++ @no_screen) =~ "1 property, 9 tests"
+      assert mix!(other, ["ci"], shared ++ @no_screen) =~ "1 property, 10 tests"
     end
   end
 
