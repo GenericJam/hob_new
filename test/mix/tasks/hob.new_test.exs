@@ -48,4 +48,29 @@ defmodule Mix.Tasks.Hob.NewTest do
       assert_raise Mix.Error, ~r/Usage: mix hob.new NAME/, fn -> New.run(args) end
     end
   end
+
+  test "in this checkout its own task runs, and not that of an installed archive", %{tmp_dir: tmp} do
+    ebin = Path.join(tmp, "archives/hob_new-0.0.1/hob_new-0.0.1/ebin")
+    File.mkdir_p!(ebin)
+    source = Path.join(tmp, "installed.ex")
+
+    File.write!(source, """
+    defmodule Mix.Tasks.Hob.New do
+      use Mix.Task
+      def run(_args), do: IO.puts("the installed one")
+    end
+    """)
+
+    # Without Hex, mix would ask whether to install it, and wait.
+    for hex <- Path.wildcard(Path.join(Mix.path_for(:archives), "hex-*")),
+        do: File.ln_s!(hex, Path.join([tmp, "archives", Path.basename(hex)]))
+
+    {_output, 0} = System.cmd("elixirc", ["-o", ebin, source], stderr_to_stdout: true)
+
+    {output, status} =
+      System.cmd("mix", ["hob.new"], env: [{"MIX_HOME", tmp}], stderr_to_stdout: true)
+
+    assert output =~ "Usage: mix hob.new NAME"
+    assert status == 1
+  end
 end

@@ -41,21 +41,16 @@ defmodule HobNew.GeneratedProjectTest do
   # As somebody who installs hob_new does it: from the archive, outside the checkout, with
   # a yes to the question about the packages.
   defp install_and_run!(tmp) do
-    checkout = File.cwd!()
     archive = Path.join(tmp, "hob_new.ez")
     env = [{"MIX_HOME", Path.join(tmp, "mix_home")}]
 
-    run!("mix", ["archive.build", "-o", archive], checkout, [])
+    run!("mix", ["archive.build", "-o", archive], File.cwd!(), [])
     run!("mix", ["archive.install", "--force", archive], tmp, env)
     output = run!("sh", ["-c", "echo y | mix hob.new my_notes"], tmp, env)
 
     assert output =~ "Made My Notes in the folder my_notes."
     assert output =~ "cd my_notes\n    mix run --no-halt"
     assert File.dir?(Path.join(tmp, "my_notes/deps/hob"))
-
-    # In the checkout, the checkout's own task runs.
-    code = "IO.puts(:code.which(Mix.Tasks.Hob.New))"
-    refute run!("mix", ["run", "-e", code], checkout, env) =~ "/archives/"
   end
 
   @tag :generated

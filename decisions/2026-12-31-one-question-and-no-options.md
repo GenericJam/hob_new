@@ -5,7 +5,7 @@
 
 ## Context
 
-mob_new has ten options. Each one doubles the projects that would have to be tried. hob's
+mob_new has nine options. Each one doubles the projects that would have to be tried. hob's
 goal is that somebody types two commands and sees a window.
 
 ## Decision
