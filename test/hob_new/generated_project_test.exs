@@ -47,6 +47,11 @@ defmodule HobNew.GeneratedProjectTest do
     assert File.regular?(Path.join(folder, "tmp/test/my_notes/data/app.db"))
     refute File.exists?(installed), "tests touched the folder an installed app uses"
 
+    # An app can't have the name of anything it depends on, hob's dependencies included.
+    packages = File.ls!(Path.join(folder, "_build/test/lib")) -- ["my_notes"]
+    assert "ecto" in packages
+    assert for(name <- packages, match?({:ok, _name}, Name.parse(name)), do: name) == []
+
     mix!(folder, ["run", "-e", add("from development")], env)
     assert File.regular?(Path.join(folder, "tmp/dev/my_notes/data/app.db"))
     refute File.exists?(installed), "development touched the folder an installed app uses"
@@ -112,8 +117,15 @@ defmodule HobNew.GeneratedProjectTest do
         {:error, problem} = Hob.Storage.migrate(MyNotes.Repo)
         choice = problem.choices |> hd() |> elem(0)
 
-        # A double click, and a click on a window that is still open afterwards.
-        [:ok, :ok] = Task.await_many(for(_ <- 1..2, do: Task.async(fn -> MyNotes.Application.solve(problem, choice) end)), :infinity)
+        # A double click: neither goes on while the other could be at work, for which
+        # this holds the lock. And a click on a window that is still open afterwards.
+        lock = {MyNotes.Application, self()}
+        true = :global.set_lock(lock)
+        solve = fn -> MyNotes.Application.solve(problem, choice) end
+        clicks = [Task.async(solve), Task.async(solve)]
+        [nil, nil] = Enum.map(clicks, &Task.yield(&1, 3000))
+        true = :global.del_lock(lock)
+        [:ok, :ok] = Task.await_many(clicks, :infinity)
         :ok = MyNotes.Application.solve(problem, choice)
         IO.inspect({problem.kind, MyNotes.Note.all()})
         """,

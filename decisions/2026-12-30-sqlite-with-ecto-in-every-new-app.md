@@ -21,7 +21,8 @@ ask for it:
   to run `mix ecto.migrate`;
 - the database in the system's folder for app data,
   `:filename.basedir(:user_data, app)`, never beside the program, which may be
-  read-only and is replaced by an update;
+  read-only and is replaced by an update (hob keeps development and test data in the
+  project's `tmp/` instead);
 - a copy of the database kept before each migration, since there is no store to
   roll a bad update back from.
 

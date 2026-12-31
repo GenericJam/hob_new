@@ -9,5 +9,5 @@
   start, and an app that opens even if that fails,
   tests and an `AGENTS.md`. It gets hob from a pinned commit and opens no
   window yet.
-- `HobNew.Name` also refuses the names of Credo, ExSlop and what they bring in,
-  which every new project now uses.
+- `HobNew.Name` also refuses the names of Credo, ExSlop, hob's own dependencies and
+  what they bring in, which every new project now uses.

@@ -22,9 +22,9 @@ your own. [AGENTS.md](AGENTS.md) says how the project works.
 | Installed app, Windows | `%LOCALAPPDATA%\<%= @app %>\app.db` |
 
 `MIX_ENV=prod mix run` uses the installed app's database. Set `HOB_HOME` to
-another folder to avoid that.
+another folder to avoid that; the database is then in `<%= @app %>/data` below it.
 
-Pending migrations run on a copy of the database first, and only if all succeed on
-the database itself. The copies are kept in `backups` beside it, for the last three
+Pending migrations of an existing database run on a copy first, and only if all
+succeed on the database itself. The copies are kept in `backups` beside it, for the last three
 versions or fewer if the disk is full. A database that was replaced is kept there
 too, and never deleted.

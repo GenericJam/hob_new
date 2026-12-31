@@ -44,10 +44,12 @@ defmodule HobNew.Name do
 
   @hob_apps ~w(hob hob_dev hob_new)
 
-  # Everything the generated mix.exs brings in. What hob itself depends on belongs
-  # here too, once that is settled.
+  # Everything the generated mix.exs brings in, hob's own dependencies included. The
+  # generated project's test notices one that is missing.
   @dependency_apps ~w(bunt cc_precompiler credo db_connection decimal ecto ecto_sql ecto_sqlite3
-                      elixir_make ex_slop exqlite file_system jason stream_data telemetry)
+                      elixir_make ex_slop exqlite file_system jason mime phoenix phoenix_html
+                      phoenix_live_view phoenix_pubsub phoenix_template plug plug_crypto
+                      safe_rpc stream_data telemetry websock websock_adapter)
 
   @apps @erlang_apps ++ @elixir_apps ++ @hob_apps ++ @dependency_apps
 

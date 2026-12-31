@@ -98,7 +98,7 @@ You need the Erlang and Elixir versions in `.tool-versions`.
 
 ```bash
 mix setup   # get dependencies and turn on the git hooks
-mix ci      # everything CI checks except the dependency audit
+mix ci      # what CI checks, except the dependency audit and the generated project
 ```
 
 [AGENTS.md](https://github.com/GenericJam/hob_new/blob/main/AGENTS.md) has the rules, and `decisions/` the reasons behind them.

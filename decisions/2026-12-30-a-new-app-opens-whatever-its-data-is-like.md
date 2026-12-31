@@ -37,5 +37,5 @@ writes.
   some of what the person wrote, so the log then does too. A generator that makes a
   window has to make this one too.
 - Code that runs at start can't assume that the repo is there.
-- What a migration does outside the database happens twice, because hob rehearses
-  an update on a copy.
+- What a migration of an existing database does outside it happens twice, because
+  hob rehearses an update on a copy.

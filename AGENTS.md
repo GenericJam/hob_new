@@ -39,9 +39,10 @@ When in doubt about a design, do what mob does.
   `sandbox`, and an alias with the same last part would then hide the app's own
   modules.
 - **Input never becomes an atom.** Names stay strings, in templates too.
-- **`HobNew.Name` lists the packages a new project depends on**, but not yet what
-  hob brings in, because that isn't settled. When a template or hob gains a
-  dependency, add its application and any top-level module with another name.
+- **`HobNew.Name` lists the packages a new project depends on,** hob's own included.
+  The generated project's test fails when one is missing, so run it after changing a
+  template's dependencies or the hob commit, and add any top-level module that has
+  another name than its package.
 - **When `mix hob.new` is added**, check which copy runs inside this checkout. An
   installed archive can shadow the checkout's task; mob_new's `mix.exs` works
   around it.
