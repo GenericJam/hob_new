@@ -4,12 +4,37 @@ A desktop app in Elixir, made with [hob](https://github.com/GenericJam/hob).
 
 ```bash
 mix deps.get
-mix ci        # compile, format, credo, tests
-iex -S mix    # start the app with a prompt
+mix run --no-halt    # open the window; closing it ends the app
+iex -S mix           # the same, with a prompt
+mix ci               # compile, format, credo, tests
 ```
 
-`<%= @module %>.Note` is an example of something the app keeps. Replace it with
-your own. [AGENTS.md](AGENTS.md) says how the project works.
+The window is in `lib/<%= @app %>/window.ex`. It shows what `<%= @module %>.Note` keeps, an
+example to replace with your own. [AGENTS.md](AGENTS.md) says how the project works.
+
+hob's native library is downloaded ready-made for Linux and Windows on x86-64 and for
+macOS on Apple silicon. Elsewhere it is built, which needs Rust: `mix hob.doctor` says
+what is missing.
+
+A coding agent can use the window too: `mix hob.server` prints how to connect one. It then
+starts the app, reads the window, clicks, types and takes screenshots.
+
+## Make a package
+
+`mix hob.release` makes what people install, for the system you run it on: a `.deb` and a
+tarball on Linux, a `.dmg` on macOS, an installer and a zip on Windows. Before the first one:
+
+1. Change the id in `lib/<%= @app %>/window.ex` to one under a domain of yours.
+   `com.example` is a placeholder. Never change it once people have the app.
+2. Put your own picture in the place of `priv/branding/icon.png`, a square PNG of
+   1024×1024.
+3. Run `mix hob.icon --platforms`, which makes the icons for each system from the picture and
+   names them after the id. Run it again when either changes, and commit what it makes.
+4. Say in `hob.exs` who publishes the app.
+5. Add a `description:` to `project` in `mix.exs`, for software centres.
+
+`mix hob.release --check` says what is missing, but takes `com.example` and this picture as
+they are. `deps/hob_dev/docs/release.md` has the rest, such as signing.
 
 ## Where the data is
 
@@ -27,4 +52,4 @@ another folder to avoid that; the database is then in `<%= @app %>/data` below i
 Pending migrations of an existing database run on a copy first, and only if all
 succeed on the database itself. The copies are kept in `backups` beside it, for the last three
 versions or fewer if the disk is full. A database that was replaced is kept there
-too, and never deleted.
+too, and never deleted. If the data can't be used, the window says why and what you can do.

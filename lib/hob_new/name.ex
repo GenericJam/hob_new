@@ -71,9 +71,9 @@ defmodule HobNew.Name do
 
   @app_modules Enum.map(@apps, &String.replace(&1, "_", ""))
 
-  # Defined by stream_data, whose application name doesn't give it away, and the
-  # name the generated tests give to Ecto.Adapters.SQL.
-  @dependency_modules ~w(exunitproperties sql)
+  # Defined by stream_data, whose application name doesn't give it away, and the names
+  # the generated project gives to Ecto.Adapters.SQL and Hob.Application.Identity.
+  @dependency_modules ~w(exunitproperties identity sql)
 
   @taken_modules Enum.uniq(@elixir_modules ++ @app_modules ++ @dependency_modules)
 

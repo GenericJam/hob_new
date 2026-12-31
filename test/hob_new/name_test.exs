@@ -105,7 +105,9 @@ defmodule HobNew.NameTest do
       for name <-
             ~w(hob hob_dev hob_new elixir mix hex ex_unit kernel stdlib ssl cc_precompiler
                      db_connection decimal ecto ecto_sql ecto_sqlite3 elixir_make exqlite
-                     stream_data telemetry credo ex_slop bunt file_system jason phoenix plug safe_rpc) do
+                     stream_data telemetry credo ex_slop bunt file_system jason phoenix plug safe_rpc
+                     hob_native hob_components rustler rustler_precompiled bandit hpax
+                     thousand_island) do
         assert {:error, reason} = Name.parse(name)
         assert reason =~ "is already an application"
       end
@@ -129,7 +131,8 @@ defmodule HobNew.NameTest do
             {"uri", "Uri"},
             {"ecto_", "Ecto"},
             {"ex_unit_properties", "ExUnitProperties"},
-            {"s_q_l", "SQL"}
+            {"s_q_l", "SQL"},
+            {"identity", "Identity"}
           ] do
         assert {:error, reason} = Name.parse(name)
         assert reason =~ "would create the module #{module}, which is already taken"

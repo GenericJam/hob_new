@@ -39,7 +39,12 @@ jobs:
 
       - run: mix ci
 
-      # Makes a project, runs its own checks, and starts two copies of its release.
+      # hob's native library links to these, also for an app that shows no window.
+      - name: Install what hob's native library needs
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxkbcommon0 libxkbcommon-x11-0
+
+      # Installs the archive, makes a project with it, runs its own checks, and starts two
+      # copies of its release, without a screen.
       - name: The generated project
         run: mix test --include generated test/hob_new/generated_project_test.exs
 

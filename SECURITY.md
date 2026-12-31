@@ -33,12 +33,11 @@ Nothing has been released yet. Until 1.0, fixes go into the next release only.
 
 ## Scope
 
-Today hob_new only checks app names, so what matters is a name that
-`HobNew.Name` accepts and that could escape its folder or inject code once it is
-written into files.
+A name that `HobNew.Name` accepts and that could escape its folder or inject code once it
+is written into files.
 
-When the generator exists, its templates will be in scope as well: a mistake in
-one ends up in every app made from it. A fix to a template doesn't reach apps
+The templates are in scope as well: a mistake in one ends up in every app made from it. A
+fix to a template doesn't reach apps
 that already exist, so the advisory will say how to fix those by hand.
 
 Bugs in Erlang, Elixir or a third-party library belong upstream.

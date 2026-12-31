@@ -8,12 +8,14 @@ defmodule <%= @module %>.Window do
 
   use Hob.Application
 
+  alias Hob.Application.Identity
+
   # Change the id to one under a domain of yours before anybody installs the app, and
   # never after that: the system knows the app by it. The icons are named after it, so
   # run `mix hob.icon --platforms` then.
   @impl Hob.Application
   def identity do
-    Hob.Application.Identity.new!(id: "<%= @id %>", name: "<%= @title %>")
+    Identity.new!(id: "<%= @id %>", name: "<%= @title %>")
   end
 
   @doc "The first window. `<%= @module %>.Application` passes a problem with the data, if there is one."
@@ -63,8 +65,8 @@ defmodule <%= @module %>.Window.Notes do
         <Hob.UI.button id="add" label="Add" variant="primary" phx-click="add" />
       </div>
       <text :if={assigns.notes == []} class="text-slate-500">No notes yet.</text>
-      <scroll id="notes" class="flex flex-1 flex-col min-h-0 w-full">
-        <div :for={note <- assigns.notes} class="w-full py-2 border-b border-slate-200">
+      <scroll id="notes" class="flex flex-1 flex-col min-h-0 w-full gap-2">
+        <div :for={note <- assigns.notes} class="w-full p-3 rounded-md bg-slate-100">
           <text>{note.body}</text>
         </div>
       </scroll>

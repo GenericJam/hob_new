@@ -21,4 +21,7 @@ if config_env() == :test do
   # Tests open the app's windows in memory, so they need no screen and no native library.
   config :<%= @app %>, display: Hob.Test.Display
   config :hob_native, build_native: false
+
+  # A class that hob doesn't know is a warning in development, and here an error.
+  config :hob, unknown_classes: :error
 end

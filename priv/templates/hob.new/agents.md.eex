@@ -6,30 +6,55 @@ with [hob](https://github.com/GenericJam/hob).
 ## Where things are
 
 - `lib/<%= @app %>/application.ex` starts the app: the database is brought up to
-  date first, then the processes start.
+  date first, then the repo and the window start.
+- `lib/<%= @app %>/window.ex` is the window, with the app's id and name, and the
+  window that opens instead when the data can't be used.
 - `lib/<%= @app %>/repo.ex` is the SQLite database, through Ecto.
 - `lib/<%= @app %>/note.ex` is an example of something the app keeps, with its
   test and migration. Replace all three.
+- `priv/branding/icon.png` is the app's icon, a picture to replace.
+- `hob.exs` has what the packages need, `mix hob.release`.
 - `rel/` turns off Erlang distribution in a release, so that two copies can run.
-- hob's own docs come with it: in `deps/hob`, or in the checkout that `mix.exs`
-  points to. They match the version this app uses, so read them before anything
-  online.
+- The docs of the version this app uses are in `deps/hob/guides` and
+  `deps/hob_dev/docs`. Read them before anything online. For a window, begin with
+  `deps/hob/guides/getting-started/first-application.md`.
+
+## See the window
+
+`mix run --no-halt` opens it and `iex -S mix` does so with a prompt. Closing the window
+ends the app.
+
+To use the window yourself, start `mix hob.server`, which prints how to connect to it
+with MCP. Its tools then start the app and act in it: `launch` with the command
+`mix run --no-halt`, `aria_snapshot` to read the window, `click` and `fill` with an `id`
+from `window.ex` or a label, `screenshot` to look, `logs`, and `stop`. After a change to the
+window, look at it: the tests see what is in it, but not whether it looks right.
 
 ## Rules
 
 - **The app starts itself.** Whatever it needs to run belongs under
   `<%= @module %>.Application`, not in a Mix task. An installed app has no Mix.
-- **A click is always `{:click, tag, info}`,** in the window's `handle_info/2`.
-  `info` is a map, `%{modifiers: []}` for a plain click. A menu item and its
-  shortcut send the same. Match `{:click, :save, _info}`, never `{:click, :save}`,
-  which misses every click.
+- **The window shows its assigns, and only `handle_event/3` and `handle_info/2` change
+  them.** `phx-click="add"` arrives as `handle_event("add", event, assigns)`, and what
+  is typed as `%{value: text}`. A field shows the `value` that you render, so a handler
+  that doesn't keep the new text refuses it.
+- **Every control has an `id`** that stays the same, or it loses the focus and what is
+  being typed.
+- **A class that hob doesn't know does nothing.** hob has a part of Tailwind's: see
+  `deps/hob/guides/ui/layout-styling-and-presentation.md`. The tests fail on others.
+- **All notes are drawn again at each key.** That is fine for a few thousand. For more,
+  use `Hob.UI.virtual_list` and read them in parts.
+- **`Hob.Window` isn't ready.** It is in hob's docs, and can't be shown yet. Use
+  `Hob.View`, and keep what knows of windows in `window.ex`.
+- **Never change the id in `window.ex` once people have the app.** The system knows the
+  app by it. Before that, change it to one of your own.
 - **Never change a migration that has shipped.** It has already run on machines
   you can't reach. Add a new one: `mix ecto.gen.migration name`.
 - **Two copies may run at once,** because people start apps twice. Don't keep
   state in a file that only one copy can write; use the database.
 - **The app opens even if its data can't be used,** and then has no repo.
-  `<%= @module %>.Application` gets a problem with what the person can choose. For
-  now it only logs it. Code that
+  `<%= @module %>.Window` then shows the problem and what the person can choose, and
+  `<%= @module %>.Application.solve/2` goes on to the main window. Code that
   runs at start can't assume that the repo is there, and reading a setting raises
   until it is: ask `Hob.Settings.loaded?/0` first.
 - **A migration of an existing database runs twice,** first on a copy. Don't do
@@ -46,6 +71,8 @@ with [hob](https://github.com/GenericJam/hob).
 
 - New behaviour comes with a test that fails without it.
 - Use `<%= @module %>.DataCase` for anything that touches the database.
+- Tests open windows in memory, with `Hob.Test`: they need no screen and no native
+  library. Copy from `test/<%= @app %>/window_test.exs`.
 - Code that parses, validates, encodes or orders gets a `property` as well; copy
   the one in `test/<%= @app %>/note_test.exs`.
 - `mix ci` has to pass before a commit: compile without warnings, format, credo,
