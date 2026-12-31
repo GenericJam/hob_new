@@ -3,6 +3,15 @@
 <%= @module %> is a desktop app for Linux, macOS and Windows, written in Elixir
 with [hob](https://github.com/GenericJam/hob).
 
+## Two traps in hob 0.1.0-rc.1
+
+Neither gives an error when the app runs. Both go away with hob's next release.
+
+- **Write `{assigns.name}` in `~HOB`,** never `{@name}`, which shows nothing. The compiler
+  only warns of an "undefined module attribute".
+- **Give `class` one string,** `class="flex gap-2"` or `class={"flex " <> more}`, never a
+  list, which has no effect.
+
 ## Where things are
 
 - `lib/<%= @app %>/application.ex` starts the app: the database is brought up to

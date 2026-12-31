@@ -220,9 +220,20 @@ defmodule HobNew.GeneratedProjectTest do
   @tag :display
   test "the packaged app, installed, opens its window and keeps a note",
        %{tmp: tmp, folder: folder} do
-    config = File.read!(Path.join(folder, "hob.exs"))
-    config = String.replace(config, "publisher: nil", ~s(publisher: "A <a@example.com>"))
-    File.write!(Path.join(folder, "hob.exs"), config)
+    hob_exs = Path.join(folder, "hob.exs")
+    config = File.read!(hob_exs)
+
+    # The other tests use this project too, and one wants it as it was made.
+    on_exit(fn ->
+      File.write!(hob_exs, config)
+      File.rm_rf!(Path.join(folder, "priv/branding/generated"))
+    end)
+
+    File.write!(
+      hob_exs,
+      String.replace(config, "publisher: nil", ~s(publisher: "A <a@example.com>"))
+    )
+
     mix!(folder, ["hob.icon", "--platforms"], @no_screen)
     mix!(folder, ["hob.release"], @no_screen)
 
