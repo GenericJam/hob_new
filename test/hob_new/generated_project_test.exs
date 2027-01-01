@@ -206,7 +206,7 @@ defmodule HobNew.GeneratedProjectTest do
         env
       )
 
-    assert output =~ ~s({"", "That was saved, but the notes can't be read now.", [["once"]]})
+    assert output =~ ~s({"", "The notes can't be read now, so this list may be old.", [["once"]]})
   end
 
   @tag :generated

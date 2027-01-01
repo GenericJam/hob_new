@@ -31,12 +31,20 @@ HEEx, with a socket and its assigns. What differs:
 - **A short write to the database happens in the callback,** not in a task: then the window can't
   close in the middle of it. `write/3` in `window.ex` does that and shows a failure, if the function
   returns `{:ok, _}` or `{:error, _}`. A delete is
-  `write(socket, fn -> <%= @module %>.Note.delete(id) end, [])`, with `Repo.delete_all/1` in
-  `Note.delete/1`: `Repo.get!/2` and `Repo.delete/1` raise if another window or copy of the app was
-  first, and then the person sees nothing.
+  `write(socket, fn -> <%= @module %>.Note.delete(id) end, [])`, with this in `note.ex`:
+
+  ```elixir
+  def delete(id) do
+    {count, nil} = <%= @module %>.Repo.delete_all(from n in __MODULE__, where: n.id == ^id)
+    {:ok, count}
+  end
+  ```
+
+  `Repo.get!/2` and `Repo.delete/1` raise if another window or copy of the app was first, and then the
+  person sees nothing.
 - **Windows don't hear of each other's changes.** Each has a `write/3` of its own, and tells the
   others: `if pid = <%= @module %>.Windows.whereis(:main), do: send(pid, :notes_changed)`. That window
-  takes the message in `handle_info/2` and reads again.
+  takes the message in `handle_info/2` and reads again, here with `read_notes/1`.
 - **Slow work goes through `start_async/3`** and comes back in `handle_async/3`. Such a task ends
   with its window. One that writes something gets `on_close: :finish`, and then the app waits for
   it, for up to 5 seconds. Keep its transactions short: while one is open no other write gets
@@ -75,7 +83,7 @@ anything online:
 | More windows, slow work, crashes, closing | `concepts/processes.md` |
 | Events | `ui/events.md` |
 | Buttons, fields and other controls | `ui/forms-and-controls.md` |
-| Menus and shortcuts | `ui/menus.md`, `ui/commands-and-shortcuts.md` |
+| Menus and shortcuts | `ui/menus.md`; `ui/commands-and-shortcuts.md`, "In a `Hob.Window`" |
 | Layout and classes | `ui/layout-styling-and-presentation.md` |
 | The database and settings | `concepts/storage.md` |
 | Tests | `testing/application-tests.md`, "Test a window" |
@@ -148,6 +156,9 @@ On Linux without a display, start either under `xvfb-run`, or there are no pictu
 
   They take the tag, and wait until the window has handled it: no `Process.sleep/1`. After
   `start_async/3` add `await_async(window)`. Copy from `test/<%= @app %>/window_test.exs`.
+- **`open_window!` opens a window apart from the app's own.** What is sent through
+  `<%= @module %>.Windows` reaches the app's: test that with `window!(<%= @module %>.Windows, :main)`.
+  It is there for the whole run, and keeps what it shows from test to test.
 - Code that parses, validates, encodes or orders gets a `property` as well; copy
   the one in `test/<%= @app %>/note_test.exs`.
 - `mix ci` has to pass before a commit: compile without warnings, format, credo,

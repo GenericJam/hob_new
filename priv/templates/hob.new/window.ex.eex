@@ -67,7 +67,7 @@ defmodule <%= @module %>.Window do
         assign(socket, notes: notes)
 
       {:error, _reason} ->
-        assign(socket, error: "That was saved, but the notes can't be read now.")
+        assign(socket, error: "The notes can't be read now, so this list may be old.")
     end
   end
 

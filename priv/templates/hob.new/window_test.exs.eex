@@ -2,8 +2,9 @@ defmodule <%= @module %>.WindowTest do
   use Hob.Test
   use <%= @module %>.DataCase
 
+  # Not by its notes: this window is there for the whole run, and may show some of another test.
   test "the app opens its window when it starts" do
-    assert text(window!(<%= @module %>.Windows, :main)) =~ "No notes yet."
+    assert find!(tree(window!(<%= @module %>.Windows, :main)), id: "draft")
   end
 
   # The app ends after a few such crashes in a row, so one test of this kind is enough.
