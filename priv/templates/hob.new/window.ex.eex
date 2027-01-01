@@ -31,8 +31,10 @@ defmodule <%= @module %>.Window do
   end
 
   @impl true
+  # An error stays until a write works: what is typed during a slow one arrives after it, and
+  # would take the message away before anybody has read it.
   def handle_info({:change, :draft, draft}, socket) do
-    {:noreply, assign(socket, draft: draft, error: nil)}
+    {:noreply, assign(socket, draft: draft)}
   end
 
   # Not with the text that comes along: the field is emptied a moment after a note is saved,
@@ -52,11 +54,20 @@ defmodule <%= @module %>.Window do
   # so the window can't close before it has. Left to raise, a failure would only be in the log.
   defp write(socket, fun, done) do
     case attempt(fun) do
-      {:ok, _written} ->
-        socket |> assign(error: nil, notes: <%= @module %>.Note.all()) |> assign(done)
+      {:ok, _written} -> socket |> assign(error: nil) |> assign(done) |> read_notes()
+      {:error, _reason} -> assign(socket, error: "That couldn't be saved. Try again.")
+    end
+  end
+
+  # Not one with the write: if only this fails, the note is kept, and a second try would keep it
+  # twice.
+  defp read_notes(socket) do
+    case attempt(fn -> {:ok, <%= @module %>.Note.all()} end) do
+      {:ok, notes} ->
+        assign(socket, notes: notes)
 
       {:error, _reason} ->
-        assign(socket, error: "That couldn't be saved. Try again.")
+        assign(socket, error: "That was saved, but the notes can't be read now.")
     end
   end
 

@@ -55,10 +55,19 @@ defmodule <%= @module %>.WindowTest do
     assert text(window) =~ "That couldn't be saved. Try again."
     assert find!(tree(window), id: "draft").attrs.value == "Buy milk"
     refute find!(tree(window), id: "add").attrs.disabled
+
+    # It stays while somebody types on, and goes once a write works.
+    change(window, :draft, "Buy oat milk")
+    assert text(window) =~ "That couldn't be saved. Try again."
+    <%= @module %>.Repo.query!("DROP TRIGGER full")
+    click(window, :add)
+    refute text(window) =~ "That couldn't be saved."
   end
 
+  # The process has its name a moment before it can be asked. `whereis/1` is answered after that.
   defp wait_for_another(windows) do
-    if Process.whereis(<%= @module %>.Windows) in [nil, windows] do
+    if Process.whereis(<%= @module %>.Windows) in [nil, windows] or
+         <%= @module %>.Windows.whereis(:main) == nil do
       Process.sleep(5)
       wait_for_another(windows)
     end

@@ -24,18 +24,24 @@ button beside it lost the delete when the window closed.
 - **The app ends with its last window,** and stays on macOS, which is hob's default. The window has no
   `handle_close/1`.
 - **A note is written in the callback,** as hob's guide says of a short write. Closing the window can't
-  cut it off, and there is no state in between to get wrong. `write/3` is for any write, and shows a
-  failure: an exception in a callback is only logged.
+  cut it off, and there is no state in between to get wrong. `write/3` is for the window's writes, and
+  shows a failure: an exception in a callback is only logged.
 - **Only two exceptions are rescued,** those that SQLite and the pool raise. Anything else is a fault in
-  the app, and hob logs it and goes on.
-- **All notes are read again after a write.** So a delete needs no code of its own for the list.
+  the app, and hob logs it and goes on. So the `AGENTS.md` has a delete that doesn't raise when
+  somebody else was first.
+- **All notes are read again after a write,** so a delete needs no code of its own for the list. That the
+  reading failed is told apart from a failed write: the review kept a note twice by trying again.
+- **An error stays until a write works.** What is typed while the window stands still arrives after the
+  failure, and took the message away.
 - **Colours are those with a name,** so the app follows the system's light or dark, as hob's window for
   a problem does.
 
 ## Consequences
 
-- **While another copy of the app writes, the window doesn't answer,** for up to 5 seconds. Such writes
-  take milliseconds unless that copy hangs.
-- If the person closes the window in those seconds and the write then fails, the note is lost. Before,
-  the window stayed. It takes a copy that holds the database for more than 5 seconds.
+- **While anything else writes, the window doesn't answer,** for up to 5 seconds for each Enter or click
+  that waits. That is another copy of the app, or a slow job of this one with a long transaction.
+  A Quit in that time can give up after 5 seconds, and has to be asked again.
+- **If the person closes the window in those seconds and the write then fails, the note is lost.** Before,
+  the window stayed. To refuse the first close after any failure was turned down: whoever has read the
+  message and closes the window would find the button broken.
 - An app that writes a lot at once needs `start_async/4` with `on_close: :finish`. Its `AGENTS.md` says so.

@@ -29,19 +29,26 @@ HEEx, with a socket and its assigns. What differs:
 - **Each window is a process.** `self()`, `send/2`, timers and PubSub work as in any process, and
   a slow callback stops its own window only.
 - **A short write to the database happens in the callback,** not in a task: then the window can't
-  close before it is done. `write/3` in `window.ex` does it for any write and shows a failure, so a
-  delete is `write(socket, fn -> <%= @module %>.Note.delete(id) end, [])`. The function returns
-  `{:ok, _}` or `{:error, _}`.
+  close in the middle of it. `write/3` in `window.ex` does that and shows a failure, if the function
+  returns `{:ok, _}` or `{:error, _}`. A delete is
+  `write(socket, fn -> <%= @module %>.Note.delete(id) end, [])`, with `Repo.delete_all/1` in
+  `Note.delete/1`: `Repo.get!/2` and `Repo.delete/1` raise if another window or copy of the app was
+  first, and then the person sees nothing.
+- **Windows don't hear of each other's changes.** Each has a `write/3` of its own, and tells the
+  others: `if pid = <%= @module %>.Windows.whereis(:main), do: send(pid, :notes_changed)`. That window
+  takes the message in `handle_info/2` and reads again.
 - **Slow work goes through `start_async/3`** and comes back in `handle_async/3`. Such a task ends
   with its window. One that writes something gets `on_close: :finish`, and then the app waits for
-  it, for up to 5 seconds.
+  it, for up to 5 seconds. Keep its transactions short: while one is open no other write gets
+  through, and a window that tries stands still for 5 seconds and then says that it failed.
 - **A callback that raises is undone and logged,** and the window goes on with the state before
   it. If the process dies, a new one takes the window over from `mount`, and its assigns are lost.
-- **`handle_close/1` is the close button.** It returns `{:close, socket}` or `{:stay, socket}`.
+- **`handle_close/1` is asked when the window is to close,** and returns `{:close, socket}` or
+  `{:stay, socket}`. Quit asks it too, and another window can still refuse, so don't clean up there.
+  `terminate/2` is for that.
 
-`Hob.Window` is new and tried on Linux with X11 only. Menus, shortcuts and file dialogs are among
-what it lacks. The docs of `Hob.Native.GPUI` have the list:
-`<%= @hob_apps %>/hob_native/lib/hob/native/gpui.ex`.
+`Hob.Window` is new. Menus, shortcuts and file dialogs are there, though this app has none yet. What is
+missing is in the docs of `Hob.Native.GPUI`: `<%= @hob_apps %>/hob_native/lib/hob/native/gpui.ex`.
 
 hob's guides also describe an older kind of window. Don't mix the two: what has `handle_event` or
 `Hob.Runtime` in it isn't for this app.
@@ -68,6 +75,7 @@ anything online:
 | More windows, slow work, crashes, closing | `concepts/processes.md` |
 | Events | `ui/events.md` |
 | Buttons, fields and other controls | `ui/forms-and-controls.md` |
+| Menus and shortcuts | `ui/menus.md`, `ui/commands-and-shortcuts.md` |
 | Layout and classes | `ui/layout-styling-and-presentation.md` |
 | The database and settings | `concepts/storage.md` |
 | Tests | `testing/application-tests.md`, "Test a window" |

@@ -21,7 +21,7 @@ jobs:
       # No release on Hex has Hob.Window yet, so the generated project gets hob from this commit,
       # built with Rust. Once one has it (@hob_version in lib/hob_new/project.ex) this goes away,
       # with each step below that says "hob".
-      HOB_COMMIT: 12d5cee8ce2bd8d305a94dac9bb8201f4ee7f2dd
+      HOB_COMMIT: a0a5afc8d73087e1b9cc3dbc0bfd6501d0a5d296
       RUST_VERSION: "1.100.0"
     steps:
       - uses: actions/checkout@v4

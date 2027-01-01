@@ -176,6 +176,40 @@ defmodule HobNew.GeneratedProjectTest do
   end
 
   @tag :generated
+  test "a note that is kept isn't offered again when only reading fails",
+       %{tmp: tmp, folder: folder} do
+    env = [{"XDG_DATA_HOME", Path.join(tmp, "unread")}, {"HOB_HOME", nil} | @no_screen]
+    make_release!(folder, env)
+
+    # The table gets another name as soon as the note is in it, so reading it fails.
+    output =
+      release!(
+        folder,
+        """
+        rename = fn
+          _event, _times, %{query: "INSERT INTO " <> _}, _config ->
+            MyNotes.Repo.query!("ALTER TABLE notes RENAME TO kept")
+
+          _event, _times, _query, _config ->
+            :ok
+        end
+
+        :ok = :telemetry.attach("rename", [:my_notes, :repo, :query], rename, nil)
+
+        window = MyNotes.Windows.whereis(:main)
+        for event <- [{:change, :draft, "once"}, {:submit, :add, "once"}, {:submit, :add, "once"}],
+            do: send(window, event)
+
+        [%{status: :ok, assigns: assigns}] = MyNotes.Windows.list(timeout: 5000)
+        IO.inspect({assigns.draft, assigns.error, MyNotes.Repo.query!("SELECT body FROM kept").rows})
+        """,
+        env
+      )
+
+    assert output =~ ~s({"", "That was saved, but the notes can't be read now.", [["once"]]})
+  end
+
+  @tag :generated
   test "goes on from damaged data, by what the person chooses", %{tmp: tmp, folder: folder} do
     home = Path.join(tmp, "damaged")
     installed = Path.join(home, "my_notes")
