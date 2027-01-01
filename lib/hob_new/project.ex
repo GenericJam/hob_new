@@ -31,11 +31,10 @@ defmodule HobNew.Project do
     {"hob.exs", "hob.exs"},
     {"config.exs.eex", "config/config.exs"},
     {"application.ex.eex", "lib/app_name/application.ex"},
-    {"identity.ex.eex", "lib/app_name/identity.ex"},
     {"note.ex.eex", "lib/app_name/note.ex"},
     {"repo.ex.eex", "lib/app_name/repo.ex"},
     {"window.ex.eex", "lib/app_name/window.ex"},
-    {"problem_window.ex.eex", "lib/app_name/problem_window.ex"},
+    {"windows.ex.eex", "lib/app_name/windows.ex"},
     {"icon.png", "priv/branding/icon.png"},
     {"migrations_formatter.exs", "priv/repo/migrations/.formatter.exs"},
     {"create_notes.exs.eex", "priv/repo/migrations/20260101000000_create_notes.exs"},
@@ -43,7 +42,6 @@ defmodule HobNew.Project do
     {"env.bat", "rel/env.bat.eex"},
     {"note_test.exs.eex", "test/app_name/note_test.exs"},
     {"window_test.exs.eex", "test/app_name/window_test.exs"},
-    {"problem_window_test.exs.eex", "test/app_name/problem_window_test.exs"},
     {"data_case.ex.eex", "test/support/data_case.ex"},
     {"test_helper.exs.eex", "test/test_helper.exs"}
   ]

@@ -28,14 +28,15 @@ HEEx, with a socket and its assigns. What differs:
   `<text>`. Buttons and fields are components of `Hob.UI`, such as `<.button>` and `<.input>`.
 - **Each window is a process.** `self()`, `send/2`, timers and PubSub work as in any process, and
   a slow callback stops its own window only.
-- **Slow work, the database included, goes through `start_async/3`** and comes back in
-  `handle_async/3`. Such a task ends with its window, so a write must be finished before the
-  window closes: have `handle_close/1` return `{:stay, socket}` while one runs. In `window.ex`
-  `save/3` does that for any write. Give a new one its own clause of `handle_async/3` for success,
-  which ends with `saved/1`; the last clause hears of every failure. It takes one write at a
-  time, so give its button `disabled={@saving}`.
+- **A short write to the database happens in the callback,** not in a task: then the window can't
+  close before it is done. `write/3` in `window.ex` does it for any write and shows a failure, so a
+  delete is `write(socket, fn -> <%= @module %>.Note.delete(id) end, [])`. The function returns
+  `{:ok, _}` or `{:error, _}`.
+- **Slow work goes through `start_async/3`** and comes back in `handle_async/3`. Such a task ends
+  with its window. One that writes something gets `on_close: :finish`, and then the app waits for
+  it, for up to 5 seconds.
 - **A callback that raises is undone and logged,** and the window goes on with the state before
-  it. If the process dies, the window opens again from `mount`, and its assigns are lost.
+  it. If the process dies, a new one takes the window over from `mount`, and its assigns are lost.
 - **`handle_close/1` is the close button.** It returns `{:close, socket}` or `{:stay, socket}`.
 
 `Hob.Window` is new and tried on Linux with X11 only. Menus, shortcuts and file dialogs are among
@@ -50,9 +51,7 @@ hob's guides also describe an older kind of window. Don't mix the two: what has 
 - `lib/<%= @app %>/application.ex` starts the app: the database is brought up to
   date first, then the repo starts and the window opens.
 - `lib/<%= @app %>/window.ex` is the main window.
-- `lib/<%= @app %>/problem_window.ex` is the window that opens instead when the data can't be
-  used.
-- `lib/<%= @app %>/identity.ex` has the app's id and name.
+- `lib/<%= @app %>/windows.ex` has the app's id and name, and opens more windows.
 - `lib/<%= @app %>/repo.ex` is the SQLite database, through Ecto.
 - `lib/<%= @app %>/note.ex` is an example of something the app keeps, with its
   test and migration. Replace all three.
@@ -75,8 +74,9 @@ anything online:
 
 ## Run it and look at it
 
-`mix run --no-halt` opens the window and `iex -S mix` does so with a prompt. Closing the window
-ends the app.
+`mix run --no-halt` opens the window. Closing the last window ends the app, except on macOS, where
+a click on the Dock opens it again. With `iex -S mix` the app goes on, and
+`<%= @module %>.Windows.reopen()` opens it again.
 
 To use the window yourself, start `mix hob.server`, which prints how to connect to it
 with MCP. Its tools then start the app and act in it: `launch` with
@@ -101,21 +101,21 @@ On Linux without a display, start either under `xvfb-run`, or there are no pictu
   being typed.
 - **A class that hob doesn't know does nothing.** hob has a part of Tailwind's. The tests
   fail on others. To scroll, use `<scroll>`.
+- **Take colours that have a name,** such as `bg-muted` and `text-muted-foreground`. The app is
+  light or dark as the system is, and `bg-white` stays white in both.
 - **All notes are drawn again at each key.** That is fine for a few thousand. For more,
   use `Hob.UI.virtual_list` and read them in parts.
-- **Open another window with `open_window(socket, name, module, args)`.** Closing the main window
-  ends the app, and hob then ends the others without asking their `handle_close/1`.
-- **Never change the id in `identity.ex` once people have the app.** The system knows the
+- **Open another window with `open_window(socket, name, module, args)`,** or from outside a window
+  with `<%= @module %>.Windows.open/4`. The app ends when none is left.
+- **Never change the id in `windows.ex` once people have the app.** The system knows the
   app by it. Before that, change it to one of your own.
 - **Never change a migration that has shipped.** It has already run on machines
   you can't reach. Add a new one: `mix ecto.gen.migration name`.
 - **Two copies may run at once,** because people start apps twice. Don't keep
   state in a file that only one copy can write; use the database.
-- **The app opens even if its data can't be used,** and then has no repo.
-  `<%= @module %>.ProblemWindow` shows the problem and what the person can choose, and
-  `<%= @module %>.Application.solve/2` goes on to the main window. Code that
-  runs at start can't assume that the repo is there, and reading a setting raises
-  until it is: ask `Hob.Settings.loaded?/0` first.
+- **Whatever needs the data goes in `then:` in `application.ex`,** before the windows. If the data
+  can't be used, hob opens a window of its own that says why, and nothing in `then:` starts until
+  that is solved. What starts outside of it has no repo, and reading a setting there raises.
 - **A migration of an existing database runs twice,** first on a copy. Don't do
   anything outside the database in one. `VACUUM` doesn't work there,
   `@disable_ddl_transaction` has no effect, and foreign keys are checked at the end.
@@ -134,13 +134,12 @@ On Linux without a display, start either under `xvfb-run`, or there are no pictu
 
   ```elixir
   window = open_window!(<%= @module %>.Window)
-  window |> change(:draft, "Buy milk") |> click(:add) |> await_async()
+  window |> change(:draft, "Buy milk") |> click(:add)
   assert text(window) =~ "Buy milk"
   ```
 
-  They take the tag, and wait until the window has handled it: no `Process.sleep/1`. Copy from
-  `test/<%= @app %>/window_test.exs`.
-- **Don't close the app's windows in a test.** `handle_close/1` ends the app, and the tests with it.
+  They take the tag, and wait until the window has handled it: no `Process.sleep/1`. After
+  `start_async/3` add `await_async(window)`. Copy from `test/<%= @app %>/window_test.exs`.
 - Code that parses, validates, encodes or orders gets a `property` as well; copy
   the one in `test/<%= @app %>/note_test.exs`.
 - `mix ci` has to pass before a commit: compile without warnings, format, credo,

@@ -13,7 +13,7 @@ if config_env() == :test do
   config :logger, level: :warning
 
   # Tests open the app's windows without a screen, so they need no native library.
-  config :<%= @app %>, native: Hob.Test.Native
+  config :<%= @app %>, <%= @module %>.Windows, native: Hob.Test.Native
   config :hob_native, build_native: false
 
   # A class that hob doesn't know is a warning in development, and here an error.

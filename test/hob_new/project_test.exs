@@ -42,7 +42,7 @@ defmodule HobNew.ProjectTest do
   test "code with a long app name is as the formatter leaves it" do
     app = String.duplicate("long_app", 8)
 
-    for file <- ~w(application identity problem_window repo window) do
+    for file <- ~w(application repo window windows) do
       code = Map.new(files(app))["lib/#{app}/#{file}.ex"]
       assert IO.iodata_to_binary([Code.format_string!(code), ?\n]) == code
     end
@@ -69,8 +69,8 @@ defmodule HobNew.ProjectTest do
   # As hob checks it, and Apple, who takes no underscore.
   property "every accepted name gives an app identity that is valid on every system" do
     check all(app <- app_names()) do
-      identity = Map.new(files(app))["lib/#{app}/identity.ex"]
-      assert [_all, id] = Regex.run(~r/new!\(\s*id: "([^"]+)"/, identity)
+      windows = Map.new(files(app))["lib/#{app}/windows.ex"]
+      assert [_all, id] = Regex.run(~r/\bid: "([^"]+)"/, windows)
       assert id =~ ~r/\Acom\.example\.[a-z][a-z0-9]*(-[a-z0-9]+)*\z/
     end
   end

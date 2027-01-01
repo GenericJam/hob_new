@@ -32,9 +32,10 @@ When in doubt about a design, do what mob does.
 - **hob comes from Hex,** with the requirement in `HobNew.Project`, and hob_dev's in the
   template of `mix.exs`. Raising one is a change of its own: run the generated project's
   test with it, and look whether a comment in the templates speaks of the version before.
-- **The windows are `Hob.Window`s,** in `window.ex.eex` and `problem_window.ex.eex`, each with its
-  test. `application.ex.eex` opens them. No `Hob.View`, no `phx-` attributes: hob's guides still
-  show both.
+- **The window is a `Hob.Window`,** in `window.ex.eex`, and `windows.ex.eex` says who the app is. The
+  window for a problem with the data is hob's own. No `Hob.View`, no `phx-` attributes: hob's guides
+  still show both.
+- **What can be hob's job is hob's.** A fix there reaches the apps that exist; a template doesn't.
 - **No release of hob on Hex has `Hob.Window` yet.** `@hob_version` in `HobNew.Project` is the one
   place for the version people get, and says what to do when there is one. Until then the
   generated project's tests need `HOB_CHECKOUT`, and CI checks hob out at `HOB_COMMIT` in

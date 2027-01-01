@@ -7,33 +7,22 @@ defmodule <%= @module %>.Window do
 
   @impl true
   def mount(_args, _session, socket) do
-    notes = <%= @module %>.Note.all()
-    {:ok, assign(socket, draft: "", error: nil, notes: notes, saving: false, closing: false)}
+    {:ok, socket |> assign(draft: "", error: nil, notes: <%= @module %>.Note.all()) |> focus("draft")}
   end
 
-  # `focus_request` asks for the focus once for each new number: here when the window opens.
   @impl true
   def render(assigns) do
     ~HOB"""
-    <div class="flex grow flex-col w-full h-full gap-4 p-6 bg-white text-slate-900">
+    <div class="flex grow flex-col w-full h-full gap-4 p-6">
       <.field label="New note" error={@error} class="flex flex-col gap-1">
-        <.input
-          id="draft"
-          label="New note"
-          value={@draft}
-          focus_request={1}
-          on_change={:draft}
-          on_submit={:add}
-        />
+        <.input id="draft" label="New note" value={@draft} on_change={:draft} on_submit={:add} />
       </.field>
       <div class="flex">
-        <.button id="add" variant="primary" disabled={@saving or blank?(@draft)} on_click={:add}>
-          Add
-        </.button>
+        <.button id="add" variant="primary" disabled={blank?(@draft)} on_click={:add}>Add</.button>
       </div>
-      <text :if={@notes == []} class="text-slate-500">No notes yet.</text>
+      <text :if={@notes == []} class="text-muted-foreground">No notes yet.</text>
       <scroll id="notes" class="flex flex-1 flex-col min-h-0 w-full gap-2">
-        <div :for={note <- @notes} class="w-full p-3 rounded-md bg-slate-100">
+        <div :for={note <- @notes} class="w-full p-3 rounded-md bg-muted">
           <text>{note.body}</text>
         </div>
       </scroll>
@@ -51,50 +40,30 @@ defmodule <%= @module %>.Window do
   def handle_info({:submit, :add, _text}, socket), do: {:noreply, add(socket)}
   def handle_info({:click, :add, _info}, socket), do: {:noreply, add(socket)}
 
-  @impl true
-  def handle_async({:add, draft}, {:ok, {:ok, note}}, socket) do
-    # What was written meanwhile stays.
-    left = if socket.assigns.draft == draft, do: "", else: socket.assigns.draft
-    {:noreply, socket |> assign(draft: left, notes: [note | socket.assigns.notes]) |> saved()}
-  end
-
-  # For any write, and so the last clause: after a failure that none hears of, `saving` would
-  # stay, and the window could never be closed.
-  def handle_async(_write, _failed, socket) do
-    {:noreply, socket |> assign(error: "That couldn't be saved. Try again.") |> not_saved()}
-  end
-
-  # What is being saved is saved first. If that fails, the window stays and says so.
-  @impl true
-  def handle_close(%{assigns: %{saving: true}} = socket) do
-    {:stay, assign(socket, closing: true)}
-  end
-
-  def handle_close(socket), do: {:close, stop_app(socket)}
-
   defp add(%{assigns: %{draft: draft}} = socket) do
     if blank?(draft),
       do: socket,
-      else: save(socket, {:add, draft}, fn -> <%= @module %>.Note.add(draft) end)
+      else: write(socket, fn -> <%= @module %>.Note.add(draft) end, draft: "")
   end
 
   defp blank?(draft), do: String.trim(draft) == ""
 
-  # For any write, one at a time. The window isn't closed before `handle_async/3` has heard of
-  # it, and ended with `saved/1` or `not_saved/1`.
-  defp save(%{assigns: %{saving: true}} = socket, _name, _write), do: socket
+  # For any short write, with what to assign once it is done. It happens here and not in a task,
+  # so the window can't close before it has. Left to raise, a failure would only be in the log.
+  defp write(socket, fun, done) do
+    case attempt(fun) do
+      {:ok, _written} ->
+        socket |> assign(error: nil, notes: <%= @module %>.Note.all()) |> assign(done)
 
-  defp save(socket, name, write) do
-    socket |> assign(error: nil, saving: true) |> start_async(name, write)
+      {:error, _reason} ->
+        assign(socket, error: "That couldn't be saved. Try again.")
+    end
   end
 
-  defp saved(%{assigns: %{closing: true}} = socket), do: socket |> stop_app() |> close_window()
-  defp saved(socket), do: assign(socket, saving: false)
-  defp not_saved(socket), do: assign(socket, saving: false, closing: false)
-
-  # hob keeps running without windows, so closing this one ends the app.
-  defp stop_app(socket) do
-    System.stop()
-    socket
+  # The disk is full, or another copy of the app has kept the database for five seconds.
+  defp attempt(fun) do
+    fun.()
+  rescue
+    error in [Exqlite.Error, DBConnection.ConnectionError] -> {:error, error}
   end
 end

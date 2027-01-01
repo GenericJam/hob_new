@@ -49,8 +49,7 @@ $ mix hob.new con
 ### What is missing
 
 - **A release of hob with `Hob.Window`,** as said above.
-- **Menus, shortcuts and dark mode.** hob is getting them for `Hob.Window`, and they come to the
-  new app then.
+- **Menus and shortcuts.** hob has them for `Hob.Window`; the new app doesn't show them yet.
 
 ## The three repos
 

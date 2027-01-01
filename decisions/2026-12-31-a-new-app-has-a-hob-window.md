@@ -1,7 +1,8 @@
 # A new app has a Hob.Window
 
 - Date: 2026-12-31
-- Status: accepted
+- Status: accepted; how the app starts, shows a problem with its data, saves and ends is superseded by
+  `2027-01-01-hob-starts-and-ends-a-new-app.md`
 
 ## Context
 

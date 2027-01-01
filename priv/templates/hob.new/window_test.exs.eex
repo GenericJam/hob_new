@@ -6,7 +6,7 @@ defmodule <%= @module %>.WindowTest do
     assert text(window!(<%= @module %>.Windows, :main)) =~ "No notes yet."
   end
 
-  # The app ends after three such crashes in five seconds, so one test of this kind is enough.
+  # The app ends after a few such crashes in a row, so one test of this kind is enough.
   @tag :capture_log
   test "the window opens again if hob's process for the windows crashes" do
     windows = Process.whereis(<%= @module %>.Windows)
@@ -18,41 +18,19 @@ defmodule <%= @module %>.WindowTest do
 
   test "a note that is written and added is kept and shown" do
     window = open_window!(<%= @module %>.Window)
-    window |> change(:draft, "Buy milk") |> click(:add) |> await_async()
+    assert focused(window) == "draft"
+    window |> change(:draft, "Buy milk") |> click(:add)
 
     assert [%{body: "Buy milk"}] = <%= @module %>.Note.all()
     assert text(window) =~ "Buy milk"
     assert assigns(window).draft == ""
   end
 
-  test "Enter adds the note too" do
-    window = open_window!(<%= @module %>.Window)
-    window |> change(:draft, "Buy bread") |> submit(:add, "Buy bread") |> await_async()
-
-    assert [%{body: "Buy bread"}] = <%= @module %>.Note.all()
-  end
-
   test "a second Enter that still brings the text of a saved note doesn't add it again" do
     window = open_window!(<%= @module %>.Window)
-    window |> change(:draft, "Buy milk") |> submit(:add, "Buy milk") |> await_async()
-    window |> submit(:add, "Buy milk") |> await_async()
+    window |> change(:draft, "Buy milk") |> submit(:add, "Buy milk") |> submit(:add, "Buy milk")
 
     assert [%{body: "Buy milk"}] = <%= @module %>.Note.all()
-  end
-
-  # Called directly: in the window, the first note could be saved before the second click.
-  test "a second click while a note is being saved doesn't add it again" do
-    socket = Hob.Socket.new(<%= @module %>.Window)
-    saving = Hob.Socket.assign(socket, draft: "Buy milk", saving: true)
-
-    assert <%= @module %>.Window.handle_info({:click, :add, %{}}, saving) == {:noreply, saving}
-  end
-
-  test "the window isn't closed while a note is being saved" do
-    socket = Hob.Socket.new(<%= @module %>.Window)
-    saving = Hob.Socket.assign(socket, saving: true)
-
-    assert {:stay, %{assigns: %{closing: true}}} = <%= @module %>.Window.handle_close(saving)
   end
 
   test "a blank note isn't added, by the button or by Enter" do
@@ -60,30 +38,11 @@ defmodule <%= @module %>.WindowTest do
     change(window, :draft, "  ")
     assert find!(tree(window), id: "add").attrs.disabled
 
-    window |> submit(:add, "  ") |> await_async()
+    submit(window, :add, "  ")
     assert <%= @module %>.Note.all() == []
     assert assigns(window).error == nil
   end
 
-  test "after any write that failed, the window can be closed" do
-    socket = Hob.Socket.new(<%= @module %>.Window)
-    saving = Hob.Socket.assign(socket, error: nil, saving: true, closing: true)
-
-    {:noreply, socket} = <%= @module %>.Window.handle_async(:another_write, {:exit, :busy}, saving)
-    assert %{error: "That couldn't be saved." <> _, saving: false, closing: false} = socket.assigns
-  end
-
-  # Called directly too: here it is written while the note is being saved.
-  test "what is written meanwhile stays" do
-    socket = Hob.Socket.new(<%= @module %>.Window)
-    saving = Hob.Socket.assign(socket, draft: "Buy milk", notes: [], saving: true, closing: false)
-    added = {:ok, {:ok, %{body: "Buy"}}}
-
-    {:noreply, socket} = <%= @module %>.Window.handle_async({:add, "Buy"}, added, saving)
-    assert %{draft: "Buy milk", notes: [%{body: "Buy"}], saving: false} = socket.assigns
-  end
-
-  @tag :capture_log
   test "a note that can't be saved stays in the field, and the window says so" do
     window = open_window!(<%= @module %>.Window)
     # Undone after the test, like all it does to the database.
@@ -91,19 +50,15 @@ defmodule <%= @module %>.WindowTest do
     CREATE TRIGGER full BEFORE INSERT ON notes BEGIN SELECT RAISE(ABORT, 'full'); END
     """)
 
-    window |> change(:draft, "Buy milk") |> click(:add) |> await_async()
+    window |> change(:draft, "Buy milk") |> click(:add)
 
     assert text(window) =~ "That couldn't be saved. Try again."
     assert find!(tree(window), id: "draft").attrs.value == "Buy milk"
     refute find!(tree(window), id: "add").attrs.disabled
   end
 
-  # The supervisor answers once it has also started what comes after `Hob.Windows`.
   defp wait_for_another(windows) do
-    children = Supervisor.which_children(<%= @module %>.Supervisor)
-    {_id, now, _type, _modules} = List.keyfind(children, Hob.Windows, 0)
-
-    if now in [windows, :restarting] do
+    if Process.whereis(<%= @module %>.Windows) in [nil, windows] do
       Process.sleep(5)
       wait_for_another(windows)
     end
