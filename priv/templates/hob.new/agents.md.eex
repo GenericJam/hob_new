@@ -3,6 +3,8 @@
 <%= @module %> is a desktop app for Linux, macOS and Windows, written in Elixir
 with [hob](https://github.com/GenericJam/hob).
 
+**Read `<%= @hob_apps %>/hob/usage-rules.md` first:** hob's rules on one page, for the version this app uses.
+
 ## If you know LiveView
 
 A window is a `Hob.Window`: a module with `mount`, `render` and `~HOB`, which is written like
@@ -21,8 +23,7 @@ HEEx, with a socket and its assigns. What differs:
   `<%= @hob_apps %>/hob/guides/ui/events.md` has every event.
 - **Don't write a catch-all `handle_info/2`.** In development and tests hob names an event that
   no clause takes. A catch-all hides that.
-- **Attributes for events begin with `on_`.** hob doesn't refuse LiveView's names in every case.
-- **`mount(args, session, socket)`:** `args` is the map the window was opened with. There is no
+- **`mount(args, socket)`:** `args` is the map the window was opened with. There is no session, no
   URL and no connection, and `mount` runs once, and again after a crash.
 - **It isn't HTML.** There are `<div>`, `<text>`, `<scroll>` and a few more, and text goes in a
   `<text>`. Buttons and fields are components of `Hob.UI`, such as `<.button>` and `<.input>`.
@@ -55,8 +56,8 @@ HEEx, with a socket and its assigns. What differs:
   `{:stay, socket}`. Quit asks it too, and another window can still refuse, so don't clean up there.
   `terminate/2` is for that.
 
-`Hob.Window` is new. Menus, shortcuts and file dialogs are there, though this app has none yet. What is
-missing is in the docs of `Hob.Native.GPUI`: `<%= @hob_apps %>/hob_native/lib/hob/native/gpui.ex`.
+`Hob.Window` is new. Menus, shortcuts, file dialogs and links are there, though this app has none yet. What
+is missing is in the docs of `Hob.Native.GPUI`: `<%= @hob_apps %>/hob_native/lib/hob/native/gpui.ex`.
 
 hob's guides also describe an older kind of window. Don't mix the two: what has `handle_event` or
 `Hob.Runtime` in it isn't for this app.
@@ -115,8 +116,8 @@ On Linux without a display, start either under `xvfb-run`, or there are no pictu
   text refuses it.
 - **Every control has an `id`** that stays the same, or it loses the focus and what is
   being typed.
-- **A class that hob doesn't know does nothing.** hob has a part of Tailwind's. The tests
-  fail on others. To scroll, use `<scroll>`.
+- **A class that hob doesn't know does nothing.** hob has a part of Tailwind's. The compiler warns of
+  others, and the tests fail. What is too long scrolls only with `overflow-y-auto`.
 - **Take colours that have a name,** such as `bg-muted` and `text-muted-foreground`. The app is
   light or dark as the system is, and `bg-white` stays white in both.
 - **All notes are drawn again at each key.** That is fine for a few thousand. For more,
@@ -150,11 +151,12 @@ On Linux without a display, start either under `xvfb-run`, or there are no pictu
 
   ```elixir
   window = open_window!(<%= @module %>.Window)
-  window |> change(:draft, "Buy milk") |> click(:add)
-  assert text(window) =~ "Buy milk"
+  window |> change(:draft, "Buy milk") |> click(text: "Add")
+  assert has_element?(window, id: "notes", text: "Buy milk")
   ```
 
-  They take the tag, and wait until the window has handled it: no `Process.sleep/1`. After
+  They take the tag, or keywords that name the element, such as `id:` and `text:`. They wait until the
+  window has handled it: no `Process.sleep/1`. After
   `start_async/3` add `await_async(window)`. Copy from `test/<%= @app %>/window_test.exs`.
 - **`open_window!` opens a window apart from the app's own.** What is sent through
   `<%= @module %>.Windows` reaches the app's: test that with `window!(<%= @module %>.Windows, :main)`.

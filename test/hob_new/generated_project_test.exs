@@ -40,8 +40,11 @@ defmodule HobNew.GeneratedProjectTest do
                "HOB_CHECKOUT=#{checkout} is no checkout of hob"
 
         assert install_and_run!(tmp, "n") =~ "cd my_notes\n    mix deps.get\n"
-        {"mix.exs", mix_exs} = "my_notes" |> files(checkout) |> List.keyfind("mix.exs", 0)
-        File.write!(Path.join(folder, "mix.exs"), mix_exs)
+        # The files that say where hob is.
+        for {path, content} <- files("my_notes", checkout),
+            path in ["AGENTS.md", "mix.exs"],
+            do: File.write!(Path.join(folder, path), content)
+
         mix!(folder, ["deps.get"])
     end
 
@@ -76,6 +79,19 @@ defmodule HobNew.GeneratedProjectTest do
     # The tests had no native library, so they need none.
     native = "IO.puts(Hob.Native.NIF.compiled?())"
     assert mix!(folder, ["run", "-e", native], [{"MIX_ENV", "test"} | env]) =~ "false"
+
+    # What its AGENTS.md sends an agent to read.
+    agents = File.read!(Path.join(folder, "AGENTS.md"))
+    [hob] = Regex.run(~r/`(\S+\/hob)\/usage-rules\.md`/, agents, capture: :all_but_first)
+
+    guides =
+      for [name] <- Regex.scan(~r/`([a-z-]+\/[a-z-]+\.md)`/, agents, capture: :all_but_first),
+          do: Path.join("guides", name)
+
+    assert [_first, _second | _others] = guides
+
+    for file <- ["usage-rules.md" | guides],
+        do: assert(File.regular?(Path.expand(Path.join(hob, file), folder)), "hob has no #{file}")
 
     # Closing the window ends `mix run` too.
     mix!(folder, ["run", "--no-halt", "-e", add("from development") <> "\n" <> close(:main)], env)

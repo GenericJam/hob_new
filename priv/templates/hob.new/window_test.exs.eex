@@ -4,7 +4,7 @@ defmodule <%= @module %>.WindowTest do
 
   # Not by its notes: this window is there for the whole run, and may show some of another test.
   test "the app opens its window when it starts" do
-    assert find!(tree(window!(<%= @module %>.Windows, :main)), id: "draft")
+    assert has_element?(window!(<%= @module %>.Windows, :main), id: "draft")
   end
 
   # The app ends after a few such crashes in a row, so one test of this kind is enough.
@@ -20,10 +20,10 @@ defmodule <%= @module %>.WindowTest do
   test "a note that is written and added is kept and shown" do
     window = open_window!(<%= @module %>.Window)
     assert focused(window) == "draft"
-    window |> change(:draft, "Buy milk") |> click(:add)
+    window |> change(:draft, "Buy milk") |> click(text: "Add")
 
     assert [%{body: "Buy milk"}] = <%= @module %>.Note.all()
-    assert text(window) =~ "Buy milk"
+    assert has_element?(window, id: "notes", text: "Buy milk")
     assert assigns(window).draft == ""
   end
 
@@ -37,7 +37,7 @@ defmodule <%= @module %>.WindowTest do
   test "a blank note isn't added, by the button or by Enter" do
     window = open_window!(<%= @module %>.Window)
     change(window, :draft, "  ")
-    assert find!(tree(window), id: "add").attrs.disabled
+    assert find!(window, id: "add").attrs.disabled
 
     submit(window, :add, "  ")
     assert <%= @module %>.Note.all() == []
@@ -51,17 +51,17 @@ defmodule <%= @module %>.WindowTest do
     CREATE TRIGGER full BEFORE INSERT ON notes BEGIN SELECT RAISE(ABORT, 'full'); END
     """)
 
-    window |> change(:draft, "Buy milk") |> click(:add)
+    window |> change(:draft, "Buy milk") |> click(id: "add")
 
     assert text(window) =~ "That couldn't be saved. Try again."
-    assert find!(tree(window), id: "draft").attrs.value == "Buy milk"
-    refute find!(tree(window), id: "add").attrs.disabled
+    assert find!(window, id: "draft").attrs.value == "Buy milk"
+    refute find!(window, id: "add").attrs.disabled
 
     # It stays while somebody types on, and goes once a write works.
     change(window, :draft, "Buy oat milk")
     assert text(window) =~ "That couldn't be saved. Try again."
     <%= @module %>.Repo.query!("DROP TRIGGER full")
-    click(window, :add)
+    click(window, id: "add")
     refute text(window) =~ "That couldn't be saved."
   end
 
