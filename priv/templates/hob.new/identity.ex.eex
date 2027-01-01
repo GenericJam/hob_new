@@ -1,0 +1,23 @@
+defmodule <%= @module %>.Identity do
+  @moduledoc """
+  Who the app is, for the system and for the packages.
+
+  `mix hob.icon` and `mix hob.release` look for a `Hob.Application` with an `identity/0`.
+  """
+
+  @behaviour Hob.Application
+
+  alias Hob.Application.Identity
+
+  # Change the id to one under a domain of yours before anybody installs the app, and
+  # never after that: the system knows the app by it. The icons are named after it, so
+  # run `mix hob.icon --platforms` then.
+  @impl Hob.Application
+  def identity do
+    Identity.new!(id: "<%= @id %>", name: "<%= @title %>")
+  end
+
+  # A `Hob.Application` must have this. The app's windows are opened in `application.ex`.
+  @impl Hob.Application
+  def mount(_args), do: {:ok, []}
+end

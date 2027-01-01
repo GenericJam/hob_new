@@ -1,114 +1,43 @@
 defmodule <%= @module %>.Window do
-  @moduledoc """
-  The app's window: the notes, or what is wrong with the data.
+  @moduledoc "The app's main window: the notes, with a field to add one."
 
-  All that knows of windows is in this file. hob's next kind of window, `Hob.Window`,
-  can't be shown yet, and will replace `Hob.Application` and `Hob.View`.
-  """
+  use Hob.Window, title: "<%= @title %>", size: {600, 480}, min_size: {360, 240}
 
-  use Hob.Application
+  import Hob.UI
 
-  alias Hob.Application.Identity
-
-  # Change the id to one under a domain of yours before anybody installs the app, and
-  # never after that: the system knows the app by it. The icons are named after it, so
-  # run `mix hob.icon --platforms` then.
-  @impl Hob.Application
-  def identity do
-    Identity.new!(id: "<%= @id %>", name: "<%= @title %>")
-  end
-
-  @doc "The first window. `<%= @module %>.Application` passes a problem with the data, if there is one."
-  @impl Hob.Application
-  def mount(%Hob.Storage.Problem{} = problem) do
+  @impl true
+  def mount(_args, _session, socket) do
     {:ok,
-     [
-       window "<%= @title %>" do
-         size(600, 420)
-         root(<%= @module %>.Window.Problem, problem: problem, working: false, failed: false, copied: false)
-       end
-     ]}
+     assign(socket,
+       draft: "",
+       error: nil,
+       notes: <%= @module %>.Note.all(),
+       saving: false,
+       closing: false
+     )}
   end
-
-  def mount(_args) do
-    {:ok,
-     [
-       window "<%= @title %>" do
-         size(600, 480)
-         min_size(360, 240)
-
-         root(<%= @module %>.Window.Notes,
-           body: "",
-           error: nil,
-           notes: <%= @module %>.Note.all(),
-           saving: false,
-           closing: false
-         )
-       end
-     ]}
-  end
-
-  @doc """
-  Does slow work in a process of its own: while a callback of a view runs, its window
-  doesn't answer. What `fun` returns comes back as `handle_info({tag, result}, assigns)`,
-  or `:failed` if it crashes or takes longer than `limit` milliseconds.
-  """
-  @spec run(term(), pos_integer(), timeout(), (-> term())) :: :ok
-  def run(tag, window_id, limit, fun) do
-    {:ok, _pid} =
-      Task.Supervisor.start_child(<%= @module %>.Tasks, fn ->
-        task = Task.Supervisor.async_nolink(<%= @module %>.Tasks, fun)
-
-        result =
-          case Task.yield(task, limit) || Task.shutdown(task, :brutal_kill) do
-            {:ok, result} -> result
-            _crashed_or_late -> :failed
-          end
-
-        # A plain message to a view doesn't arrive: `send_view/3` is the way.
-        # It says so if the window is gone, and then nobody waits for the result.
-        Hob.Runtime.send_view(<%= @module %>.Window, window_id, {tag, result})
-      end)
-
-    :ok
-  end
-end
-
-defmodule <%= @module %>.Window.Notes do
-  @moduledoc "The notes, with a field to add one."
-
-  use Hob.View
-
-  # Longer than SQLite waits for another copy of the app that is writing.
-  @save_limit 10_000
 
   # `focus_request` asks for the focus once for each new number, so here when the window opens.
-  @impl Hob.View
+  @impl true
   def render(assigns) do
     ~HOB"""
     <div class="flex grow flex-col w-full h-full gap-4 p-6 bg-white text-slate-900">
-      <Hob.UI.field label="New note" error={assigns.error} class="flex flex-col gap-1">
-        <Hob.UI.input
-          id="body"
+      <.field label="New note" error={@error} class="flex flex-col gap-1">
+        <.input
+          id="draft"
           label="New note"
-          value={assigns.body}
+          value={@draft}
           focus_request={1}
-          phx-change="typed"
-          phx-submit="add"
+          on_change={:draft}
+          on_submit={:add}
         />
-      </Hob.UI.field>
+      </.field>
       <div class="flex">
-        <Hob.UI.button
-          id="add"
-          label="Add"
-          variant="primary"
-          disabled={assigns.saving}
-          phx-click="add"
-        />
+        <.button id="add" variant="primary" disabled={@saving} on_click={:add}>Add</.button>
       </div>
-      <text :if={assigns.notes == []} class="text-slate-500">No notes yet.</text>
+      <text :if={@notes == []} class="text-slate-500">No notes yet.</text>
       <scroll id="notes" class="flex flex-1 flex-col min-h-0 w-full gap-2">
-        <div :for={note <- assigns.notes} class="w-full p-3 rounded-md bg-slate-100">
+        <div :for={note <- @notes} class="w-full p-3 rounded-md bg-slate-100">
           <text>{note.body}</text>
         </div>
       </scroll>
@@ -116,133 +45,57 @@ defmodule <%= @module %>.Window.Notes do
     """
   end
 
-  @impl Hob.View
-  def handle_event("typed", %{value: body}, assigns) do
-    {:noreply, %{assigns | body: body, error: nil}}
+  @impl true
+  def handle_info({:change, :draft, draft}, socket) do
+    {:noreply, assign(socket, draft: draft, error: nil)}
   end
 
-  # One at a time: a double click would keep the note twice.
-  def handle_event("add", _event, %{saving: true} = assigns), do: {:noreply, assigns}
+  # Not with the text that comes along: the field is emptied a moment after a note is saved,
+  # and a second Enter in that moment would bring the old text and keep the note twice.
+  def handle_info({:submit, :add, _text}, socket), do: {:noreply, add(socket)}
+  def handle_info({:click, :add, _info}, socket), do: {:noreply, add(socket)}
 
-  # Enter in the field brings the text along, a click on the button doesn't.
-  def handle_event("add", event, assigns) do
-    body = event[:value] || assigns.body
-
-    add = fn -> <%= @module %>.Note.add(body) end
-    <%= @module %>.Window.run({:added, body}, event.window_id, @save_limit, add)
-
-    {:noreply, %{assigns | body: body, error: nil, saving: true}}
-  end
-
-  @impl Hob.View
-  def handle_info({{:added, body}, {:ok, note}}, assigns) do
+  @impl true
+  def handle_async({:add, draft}, {:ok, {:ok, note}}, socket) do
     # What was written meanwhile stays.
-    left = if assigns.body == body, do: "", else: assigns.body
-    assigns = %{assigns | body: left, notes: [note | assigns.notes], saving: false}
-    if assigns.closing, do: close(assigns), else: {:noreply, assigns}
+    left = if socket.assigns.draft == draft, do: "", else: socket.assigns.draft
+    socket = assign(socket, draft: left, notes: [note | socket.assigns.notes], saving: false)
+    {:noreply, if(socket.assigns.closing, do: socket |> stop_app() |> close_window(), else: socket)}
   end
 
-  def handle_info({{:added, body}, {:error, _changeset}}, assigns) do
-    {:noreply, not_added(assigns, if(assigns.body == body, do: "Write something first."))}
+  def handle_async({:add, draft}, {:ok, {:error, _changeset}}, socket) do
+    error = if socket.assigns.draft == draft, do: "Write something first."
+    {:noreply, not_added(socket, error)}
   end
 
-  def handle_info({{:added, _body}, :failed}, assigns) do
-    {:noreply, not_added(assigns, "The note couldn't be saved. Try again.")}
+  def handle_async({:add, _draft}, {:exit, _reason}, socket) do
+    {:noreply, not_added(socket, "The note couldn't be saved. Try again.")}
   end
-
-  # hob sends some of its own, such as a new text size.
-  def handle_info(_message, assigns), do: {:noreply, assigns}
 
   # A note that is being saved is saved first. If that fails, the window stays and says so.
-  @impl Hob.View
-  def handle_window_event(:close_request, _event, %{saving: true} = assigns) do
-    {:noreply, %{assigns | closing: true}}
+  @impl true
+  def handle_close(%{assigns: %{saving: true}} = socket) do
+    {:stay, assign(socket, closing: true)}
   end
 
-  def handle_window_event(:close_request, _event, assigns), do: close(assigns)
-  def handle_window_event(_event, _payload, assigns), do: {:noreply, assigns}
+  def handle_close(socket), do: {:close, stop_app(socket)}
 
-  defp not_added(assigns, error), do: %{assigns | error: error, saving: false, closing: false}
+  # One at a time: a double click would keep the note twice.
+  defp add(%{assigns: %{saving: true}} = socket), do: socket
+
+  # In a task, because the window doesn't answer while a callback of it runs, and SQLite waits
+  # for another copy of the app that is writing.
+  defp add(%{assigns: %{draft: draft}} = socket) do
+    socket
+    |> assign(error: nil, saving: true)
+    |> start_async({:add, draft}, fn -> <%= @module %>.Note.add(draft) end)
+  end
+
+  defp not_added(socket, error), do: assign(socket, error: error, saving: false, closing: false)
 
   # hob keeps running without windows, so closing this one ends the app.
-  defp close(assigns) do
+  defp stop_app(socket) do
     System.stop()
-    {:close, assigns}
-  end
-end
-
-defmodule <%= @module %>.Window.Problem do
-  @moduledoc "What is wrong with the data, and a button for each thing the person can do."
-
-  use Hob.View
-
-  # In bytes. The details can be long, and have some in them that aren't text.
-  @longest 100_000
-
-  @impl Hob.View
-  def render(assigns) do
-    ~HOB"""
-    <div class="flex grow flex-col w-full h-full gap-4 p-6 bg-white text-slate-900">
-      <text class="text-xl font-semibold">{assigns.problem.title}</text>
-      <scroll id="text" class="flex flex-1 flex-col min-h-0 w-full">
-        <text>{assigns.problem.text}</text>
-      </scroll>
-      <text :if={assigns.failed} class="text-red-700">That didn't work. Try again.</text>
-      <div class="flex flex-wrap gap-2">
-        <Hob.UI.button
-          :for={{choice, label} <- assigns.problem.choices}
-          id={"choice-#{choice}"}
-          label={label}
-          disabled={assigns.working}
-          phx-click={"choose:#{choice}"}
-        />
-        <Hob.UI.button
-          id="copy"
-          label={if assigns.copied, do: "Copied", else: "Copy the details"}
-          variant="ghost"
-          clipboard_text={details(assigns.problem)}
-          phx-clipboard-write="copied"
-        />
-      </div>
-    </div>
-    """
-  end
-
-  @impl Hob.View
-  def handle_event("copied", _event, assigns), do: {:noreply, %{assigns | copied: true}}
-
-  def handle_event("choose:" <> name, event, %{working: false} = assigns) do
-    {choice, _label} =
-      Enum.find(assigns.problem.choices, fn {choice, _label} -> "#{choice}" == name end)
-
-    # It ends in another window, unless it fails. A large database can take minutes.
-    <%= @module %>.Window.run(:solved, event.window_id, :infinity, fn ->
-      <%= @module %>.Application.solve(assigns.problem, choice)
-    end)
-
-    {:noreply, %{assigns | working: true, failed: false}}
-  end
-
-  # The second click of a double click.
-  def handle_event("choose:" <> _name, _event, assigns), do: {:noreply, assigns}
-
-  @impl Hob.View
-  def handle_info({:solved, :failed}, assigns) do
-    {:noreply, %{assigns | working: false, failed: true}}
-  end
-
-  def handle_info(_message, assigns), do: {:noreply, assigns}
-
-  # `solve/2` ends the app when it is done, and finds the window closed.
-  @impl Hob.View
-  def handle_window_event(:close_request, _event, assigns) do
-    if assigns.working, do: <%= @module %>.Application.stop_later(), else: System.stop()
-    {:close, assigns}
-  end
-
-  def handle_window_event(_event, _payload, assigns), do: {:noreply, assigns}
-
-  defp details(problem) do
-    problem.detail |> String.replace_invalid() |> String.byte_slice(0, @longest)
+    socket
   end
 end

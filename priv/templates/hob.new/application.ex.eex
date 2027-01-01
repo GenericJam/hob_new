@@ -1,7 +1,7 @@
 defmodule <%= @module %>.Application do
   @moduledoc """
-  Starts the app: the database is brought up to date first, then the repo and the window
-  start.
+  Starts the app: the database is brought up to date first, then the repo starts and the
+  window opens.
 
   The app opens whatever comes of that. An installed app has nobody to read a log, so
   a problem with the data is told in a window, with what the person can do.
@@ -13,14 +13,32 @@ defmodule <%= @module %>.Application do
 
   @impl true
   def start(_type, _args) do
-    children = [{Task.Supervisor, name: <%= @module %>.Tasks}]
+    native = Application.get_env(:<%= @app %>, :native, Hob.Native.GPUI)
+    identity = <%= @module %>.Identity.identity()
 
-    {:ok, supervisor} =
-      Supervisor.start_link(children, strategy: :one_for_one, name: <%= @module %>.Supervisor)
+    # They end in the reverse order: the windows before the database. If `Hob.Windows` has to
+    # start again, its windows are gone, and what comes after it opens the first one again.
+    children =
+      [
+        {DynamicSupervisor, name: <%= @module %>.Data},
+        {Task.Supervisor, name: <%= @module %>.Tasks}
+      ] ++
+        name_and_icon(native, identity) ++
+        [
+          {Hob.Windows, native: native, name: <%= @module %>.Windows, app_name: identity.name},
+          %{id: :first_window, start: {__MODULE__, :open_first_window, []}}
+        ]
 
-    go_on(Hob.Storage.migrate(<%= @module %>.Repo))
-    {:ok, supervisor}
+    Supervisor.start_link(children, strategy: :rest_for_one, name: <%= @module %>.Supervisor)
   end
+
+  # `Hob.Windows` can't be told the app's id and icon. This sets them for its windows, and has
+  # none of its own. Without a screen, as in tests, there is nothing to set.
+  defp name_and_icon(Hob.Native.GPUI, identity) do
+    [{Hob.Display.Native, application_identity: identity, application: <%= @module %>.Identity}]
+  end
+
+  defp name_and_icon(_no_screen, _identity), do: []
 
   # Settings are saved in the background. This waits for the last ones.
   @impl true
@@ -32,26 +50,39 @@ defmodule <%= @module %>.Application do
     state
   end
 
+  @doc false
+  # Returns `:ignore`, because there is no process to supervise.
+  @spec open_first_window() :: :ignore
+  def open_first_window do
+    alone(fn ->
+      if Process.whereis(<%= @module %>.Repo),
+        do: open_main_window(),
+        else: <%= @module %>.Repo |> Hob.Storage.migrate() |> go_on()
+    end)
+
+    :ignore
+  end
+
   @doc """
   Does what the person chose about a problem with the data, and goes on from there: to the
-  main window, or to the next problem.
+  main window, or to the next problem. The window of this problem is closed then.
 
   `choice` is one from `problem.choices`. Call it in a task: it can take a while. A
-  second call waits for the first, and does nothing once the data can be used. If the
+  second call waits for the first, and changes nothing once the data can be used. If the
   window is closed meanwhile, this is still finished, and then the app ends.
   """
   @spec solve(Hob.Storage.Problem.t(), Hob.Storage.Problem.choice()) :: :ok
   def solve(problem, choice) do
-    :global.trans({__MODULE__, self()}, fn ->
+    alone(fn ->
       if Process.whereis(<%= @module %>.Repo),
-        do: :ok,
+        do: open_main_window(),
         else: <%= @module %>.Repo |> Hob.Storage.solve(problem, choice) |> go_on_or_stop()
     end)
   end
 
-  defp go_on_or_stop(result) do
-    if Hob.Runtime.windows(<%= @module %>.Window) == [], do: System.stop(), else: go_on(result)
-  end
+  defp alone(fun), do: :global.trans({__MODULE__, self()}, fun)
+
+  defp go_on_or_stop(result), do: if(closed?(), do: System.stop(), else: go_on(result))
 
   @doc "Ends the app in ten seconds, if `solve/2` hasn't by then."
   @spec stop_later() :: :ok
@@ -62,13 +93,13 @@ defmodule <%= @module %>.Application do
 
   @doc false
   @spec stop_if_closed() :: :ok
-  def stop_if_closed do
-    if Hob.Runtime.windows(<%= @module %>.Window) == [], do: System.stop(), else: :ok
-  end
+  def stop_if_closed, do: if(closed?(), do: System.stop(), else: :ok)
+
+  defp closed?, do: Hob.Windows.list(<%= @module %>.Windows) == []
 
   defp go_on({:ok, _updated}) do
-    {:ok, _repo} = Supervisor.start_child(<%= @module %>.Supervisor, <%= @module %>.Repo)
-    open_window([])
+    {:ok, _repo} = DynamicSupervisor.start_child(<%= @module %>.Data, <%= @module %>.Repo)
+    open_main_window()
   end
 
   # The details can have some of the person's data in them, so an installed app, which logs
@@ -76,18 +107,27 @@ defmodule <%= @module %>.Application do
   defp go_on({:error, problem}) do
     Logger.error(problem.title)
     Logger.debug(problem.detail)
-    open_window(problem)
+
+    # A window that is open keeps its arguments, so the one of an earlier problem goes first.
+    close_problem_window()
+    open_window(:problem, <%= @module %>.ProblemWindow, %{problem: problem})
   end
 
-  # In the place of the window that is open, if there is one: a window that crashes is
-  # started again with what is given here, which mustn't be a problem that is solved.
-  defp open_window(args) do
-    with :ok <- Supervisor.terminate_child(<%= @module %>.Supervisor, <%= @module %>.Window),
-         do: Supervisor.delete_child(<%= @module %>.Supervisor, <%= @module %>.Window)
+  # If it is open already, it only gets the focus.
+  defp open_main_window do
+    open_window(:main, <%= @module %>.Window, %{})
+    close_problem_window()
+  end
 
-    display = Application.get_env(:<%= @app %>, :display, Hob.Display.Native)
-    window = {<%= @module %>.Window, name: <%= @module %>.Window, args: args, display: display}
-    {:ok, _window} = Supervisor.start_child(<%= @module %>.Supervisor, window)
+  defp open_window(name, module, args) do
+    {:ok, _id, _pid} = Hob.Windows.open(<%= @module %>.Windows, name, module, args)
+    :ok
+  end
+
+  # By force: the window isn't asked, because its `handle_close/1` ends the app.
+  defp close_problem_window do
+    closed = Hob.Windows.close(<%= @module %>.Windows, :problem, force: true)
+    true = closed in [:ok, {:error, :not_found}]
     :ok
   end
 end

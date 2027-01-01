@@ -39,6 +39,15 @@ defmodule HobNew.ProjectTest do
     assert files["mix.exs"] =~ "app: :my_notes"
   end
 
+  test "code with a long app name is as the formatter leaves it" do
+    app = String.duplicate("long_app", 8)
+
+    for file <- ~w(application identity problem_window repo window) do
+      code = Map.new(files(app))["lib/#{app}/#{file}.ex"]
+      assert IO.iodata_to_binary([Code.format_string!(code), ?\n]) == code
+    end
+  end
+
   test "hob comes from Hex, or from a checkout of its repository" do
     {:ok, name} = Name.parse("my_notes")
 
@@ -48,11 +57,20 @@ defmodule HobNew.ProjectTest do
              ~s({:hob_native, path: "/src/hob/apps/hob_native", override: true})
   end
 
+  test "AGENTS.md says where the guides of that hob are" do
+    {:ok, name} = Name.parse("my_notes")
+
+    assert Map.new(Project.files(name))["AGENTS.md"] =~ "`deps/hob/guides/ui/events.md`"
+
+    assert Map.new(Project.files(name, "/src/hob"))["AGENTS.md"] =~
+             "`/src/hob/apps/hob/guides/ui/events.md`"
+  end
+
   # As hob checks it, and Apple, who takes no underscore.
   property "every accepted name gives an app identity that is valid on every system" do
     check all(app <- app_names()) do
-      window = Map.new(files(app))["lib/#{app}/window.ex"]
-      assert [_all, id] = Regex.run(~r/new!\(\s*id: "([^"]+)"/, window)
+      identity = Map.new(files(app))["lib/#{app}/identity.ex"]
+      assert [_all, id] = Regex.run(~r/new!\(\s*id: "([^"]+)"/, identity)
       assert id =~ ~r/\Acom\.example\.[a-z][a-z0-9]*(-[a-z0-9]+)*\z/
     end
   end

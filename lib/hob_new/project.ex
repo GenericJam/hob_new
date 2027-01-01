@@ -31,9 +31,11 @@ defmodule HobNew.Project do
     {"hob.exs", "hob.exs"},
     {"config.exs.eex", "config/config.exs"},
     {"application.ex.eex", "lib/app_name/application.ex"},
+    {"identity.ex.eex", "lib/app_name/identity.ex"},
     {"note.ex.eex", "lib/app_name/note.ex"},
     {"repo.ex.eex", "lib/app_name/repo.ex"},
     {"window.ex.eex", "lib/app_name/window.ex"},
+    {"problem_window.ex.eex", "lib/app_name/problem_window.ex"},
     {"icon.png", "priv/branding/icon.png"},
     {"migrations_formatter.exs", "priv/repo/migrations/.formatter.exs"},
     {"create_notes.exs.eex", "priv/repo/migrations/20260101000000_create_notes.exs"},
@@ -41,11 +43,16 @@ defmodule HobNew.Project do
     {"env.bat", "rel/env.bat.eex"},
     {"note_test.exs.eex", "test/app_name/note_test.exs"},
     {"window_test.exs.eex", "test/app_name/window_test.exs"},
+    {"problem_window_test.exs.eex", "test/app_name/problem_window_test.exs"},
     {"data_case.ex.eex", "test/support/data_case.ex"},
     {"test_helper.exs.eex", "test/test_helper.exs"}
   ]
 
-  # "~> 0.1" wouldn't find a release candidate.
+  # The one place that says which hob from Hex a new project gets ("~> 0.1" wouldn't find a
+  # release candidate). No release there has the `Hob.Window` that the templates use, so a
+  # project made without a checkout of hob doesn't work yet. The next release will have it and
+  # fits this requirement too. Then name that release here, and have CI take hob from Hex again:
+  # `.github/workflows/test.yml` checks out a commit of hob until then.
   @hob_version "~> 0.1.0-rc.1"
   @hob_packages [:hob, :hob_native, :hob_components]
 
@@ -62,7 +69,12 @@ defmodule HobNew.Project do
       module: name.module,
       title: name.title,
       id: id(name),
-      hob: for(package <- @hob_packages, do: {package, source(package, hob_checkout)})
+      hob: for(package <- @hob_packages, do: {package, source(package, hob_checkout)}),
+      guides:
+        if(hob_checkout,
+          do: Path.join(app_folder(:hob, hob_checkout), "guides"),
+          else: "deps/hob/guides"
+        )
     ]
 
     for {template, path} <- @files do
@@ -80,9 +92,11 @@ defmodule HobNew.Project do
 
   # hob_dev names hob too, by its version.
   defp source(package, checkout) do
-    path = Path.join([Path.expand(checkout), "apps", Atom.to_string(package)])
-    "path: #{inspect(path)}, override: true"
+    "path: #{inspect(app_folder(package, checkout))}, override: true"
   end
+
+  defp app_folder(package, checkout),
+    do: Path.join([Path.expand(checkout), "apps", Atom.to_string(package)])
 
   @doc """
   Writes `files` into `folder`, which must not exist or be empty.
@@ -143,11 +157,17 @@ defmodule HobNew.Project do
   # laid out right for every name.
   defp format(content, path) do
     if Path.extname(path) in [".ex", ".exs"] do
-      formatted = Code.format_string!(content, file: path, locals_without_parens: @without_parens)
-      IO.iodata_to_binary([formatted, ?\n])
+      # Twice: a call that is too long for its line only because of the app's name can come out
+      # of the first round in a way that the formatter itself would change.
+      content |> format_once(path) |> format_once(path)
     else
       content
     end
+  end
+
+  defp format_once(content, path) do
+    formatted = Code.format_string!(content, file: path, locals_without_parens: @without_parens)
+    IO.iodata_to_binary([formatted, ?\n])
   end
 
   for {template, _path} <- @files do

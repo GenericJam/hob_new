@@ -32,8 +32,13 @@ When in doubt about a design, do what mob does.
 - **hob comes from Hex,** with the requirement in `HobNew.Project`, and hob_dev's in the
   template of `mix.exs`. Raising one is a change of its own: run the generated project's
   test with it, and look whether a comment in the templates speaks of the version before.
-- **What knows of windows is in one template,** `window.ex.eex`, with its test. It uses
-  `Hob.View` and is replaced when hob can show a `Hob.Window`.
+- **The windows are `Hob.Window`s,** in `window.ex.eex` and `problem_window.ex.eex`, each with its
+  test. `application.ex.eex` opens them. No `Hob.View`, no `phx-` attributes: hob's guides still
+  show both.
+- **No release of hob on Hex has `Hob.Window` yet.** `@hob_version` in `HobNew.Project` is the one
+  place for the version people get, and says what to do when there is one. Until then the
+  generated project's tests need `HOB_CHECKOUT`, and CI checks hob out at `HOB_COMMIT` in
+  `.github/workflows/test.yml`.
 - **A placeholder must not look finished.** The id is under `com.example`, and the
   publisher is `nil`, so that `mix hob.release --check` asks for it.
 - **Generate outside this checkout.** Credo also reads the `.credo.exs` of every
@@ -68,8 +73,9 @@ When in doubt about a design, do what mob does.
   archive in a folder of its own and makes the project with it. CI runs it as well:
 
   ```bash
-  mix test --include generated                            # hob from Hex
-  HOB_CHECKOUT=/path/to/hob mix test --include generated  # or from a checkout, with Rust
+  # With hob from a checkout, built with Rust; minutes the first time.
+  HOB_CHECKOUT=/path/to/hob RUST_FONTCONFIG_DLOPEN=1 mix test --include generated
+  mix test --include generated    # With hob from Hex. Fails until a release has Hob.Window.
   ```
 
 - `mix test --include display` packages the app, installs it in a folder of its own, and

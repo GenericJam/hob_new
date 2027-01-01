@@ -1,0 +1,91 @@
+defmodule <%= @module %>.ProblemWindow do
+  @moduledoc """
+  What is wrong with the data, and a button for each thing the person can do.
+
+  `<%= @module %>.Application` opens it, in the place of the main window, and closes it when
+  the problem is solved.
+  """
+
+  use Hob.Window, title: "<%= @title %>", size: {600, 420}
+
+  import Hob.UI
+
+  # In bytes. The details can be long, and have some in them that aren't text.
+  @longest 100_000
+
+  @impl true
+  def mount(%{problem: problem}, _session, socket) do
+    {:ok, assign(socket, problem: problem, task: nil, failed: false, copied: false)}
+  end
+
+  @impl true
+  def render(assigns) do
+    ~HOB"""
+    <div class="flex grow flex-col w-full h-full gap-4 p-6 bg-white text-slate-900">
+      <text class="text-xl font-semibold">{@problem.title}</text>
+      <scroll id="text" class="flex flex-1 flex-col min-h-0 w-full">
+        <text>{@problem.text}</text>
+      </scroll>
+      <text :if={@failed} class="text-red-700">That didn't work. Try again.</text>
+      <div class="flex flex-wrap gap-2">
+        <.button
+          :for={{choice, label} <- @problem.choices}
+          id={"choice-#{choice}"}
+          disabled={@task != nil}
+          on_click={{:choose, choice}}
+        >
+          {label}
+        </.button>
+        <.button
+          id="copy"
+          variant="ghost"
+          clipboard_text={details(@problem)}
+          on_copy={:copied}
+        >
+          {if @copied, do: "Copied", else: "Copy the details"}
+        </.button>
+      </div>
+    </div>
+    """
+  end
+
+  # Not with `start_async/3`, whose tasks end with their window: a choice is finished, even if
+  # the window is closed meanwhile. A large database can take minutes.
+  @impl true
+  def handle_info({:click, {:choose, choice}, _info}, %{assigns: %{task: nil}} = socket) do
+    problem = socket.assigns.problem
+
+    task =
+      Task.Supervisor.async_nolink(<%= @module %>.Tasks, fn ->
+        <%= @module %>.Application.solve(problem, choice)
+      end)
+
+    {:noreply, assign(socket, task: task.ref, failed: false)}
+  end
+
+  # The second click of a double click.
+  def handle_info({:click, {:choose, _choice}, _info}, socket), do: {:noreply, socket}
+
+  def handle_info({:copy, :copied, _info}, socket), do: {:noreply, assign(socket, copied: true)}
+
+  # Solved. `solve/2` closes this window before it returns, so this is hardly ever heard.
+  def handle_info({task, :ok}, socket) when is_reference(task) do
+    Process.demonitor(task, [:flush])
+    {:noreply, socket}
+  end
+
+  def handle_info({:DOWN, _task, :process, _pid, _reason}, socket) do
+    {:noreply, assign(socket, task: nil, failed: true)}
+  end
+
+  # `solve/2` ends the app when it is done, and finds the window closed.
+  @impl true
+  def handle_close(socket) do
+    if socket.assigns.task, do: <%= @module %>.Application.stop_later(), else: System.stop()
+    {:close, socket}
+  end
+
+  defp details(problem) do
+    problem.detail |> String.replace_invalid() |> String.byte_slice(0, @longest)
+  end
+end

@@ -3,45 +3,72 @@
 <%= @module %> is a desktop app for Linux, macOS and Windows, written in Elixir
 with [hob](https://github.com/GenericJam/hob).
 
-## It looks like LiveView, and differs
+## If you know LiveView
 
-True of hob 0.1.0-rc.1. The first two go away with its next release.
+A window is a `Hob.Window`: a module with `mount`, `render` and `~HOB`, which is written like
+HEEx, with a socket and its assigns. What differs:
 
-- **Write `{assigns.name}` in `~HOB`,** never `{@name}`, which shows nothing. The compiler
-  only warns of an "undefined module attribute".
-- **Give `class` one string,** `class="flex gap-2"` or `class={"flex " <> more}`, never a
-  list, which has no effect.
-- **There is no socket.** Callbacks get the assigns, a plain map, and return
-  `{:noreply, %{assigns | name: name}}`, or `{:close, assigns}`.
-- **A view has no `mount`.** Its first assigns are in `root(...)`, in `mount/1` of
-  `<%= @module %>.Window`.
-- **An event has atoms as keys:** `handle_event("typed", %{value: text}, assigns)`.
-- **There is no `phx-value-id`.** Put the id in the name: `phx-click={"delete:#{note.id}"}`.
-- **`send(self(), message)` and timers don't reach a view.** Only
-  `Hob.Runtime.send_view/3` does, called from another process.
-- **While a callback runs, the window doesn't answer.** Slow work, writing to the database
-  included, goes through `<%= @module %>.Window.run/4`.
-- **`handle_window_event(:close_request, event, assigns)`** is the close button.
+- **There is no `handle_event/3`.** What the person does arrives in `handle_info/2`, as a
+  message with your tag in it:
+
+  | In the template | In `handle_info/2` |
+  |---|---|
+  | `on_click={:save}` | `{:click, :save, info}` |
+  | `on_change={:name}` | `{:change, :name, value}` |
+  | `on_submit={:save}`, Enter in a field | `{:submit, :save, value}` |
+
+  A tag is any term, so what belongs to an element goes in it: `on_click={{:delete, note.id}}`.
+  `<%= @guides %>/ui/events.md` has every event.
+- **Don't write a catch-all `handle_info/2`.** In development and tests hob names an event that
+  no clause takes. A catch-all hides that.
+- **Attributes for events begin with `on_`.** hob doesn't refuse LiveView's names in every case.
+- **`mount(args, session, socket)`:** `args` is the map the window was opened with. There is no
+  URL and no connection, and `mount` runs once, and again after a crash.
+- **It isn't HTML.** There are `<div>`, `<text>`, `<scroll>` and a few more, and text goes in a
+  `<text>`. Buttons and fields are components of `Hob.UI`, such as `<.button>` and `<.input>`.
+- **Each window is a process.** `self()`, `send/2`, timers and PubSub work as in any process, and
+  a slow callback stops its own window only.
+- **Slow work, the database included, goes through `start_async/3`** and comes back in
+  `handle_async/3`. Such a task ends with its window.
+- **A callback that raises is undone and logged,** and the window goes on with the state before
+  it. If the process dies, the window opens again from `mount`, and its assigns are lost.
+- **`handle_close/1` is the close button.** It returns `{:close, socket}` or `{:stay, socket}`.
+
+`Hob.Window` is new and tried on Linux with X11 only. The docs of `Hob.Native.GPUI` list what it
+lacks; menus, shortcuts and file dialogs are among it. hob's guides also describe an older kind of
+window. Don't mix the two: what has `handle_event` or `Hob.Runtime` in it isn't for this app.
 
 ## Where things are
 
 - `lib/<%= @app %>/application.ex` starts the app: the database is brought up to
-  date first, then the repo and the window start.
-- `lib/<%= @app %>/window.ex` is the window, with the app's id and name, and the
-  window that opens instead when the data can't be used.
+  date first, then the repo starts and the window opens.
+- `lib/<%= @app %>/window.ex` is the main window.
+- `lib/<%= @app %>/problem_window.ex` is the window that opens instead when the data can't be
+  used.
+- `lib/<%= @app %>/identity.ex` has the app's id and name.
 - `lib/<%= @app %>/repo.ex` is the SQLite database, through Ecto.
 - `lib/<%= @app %>/note.ex` is an example of something the app keeps, with its
   test and migration. Replace all three.
 - `priv/branding/icon.png` is the app's icon, a picture to replace.
 - `hob.exs` has what the packages need, `mix hob.release`.
 - `rel/` turns off Erlang distribution in a release, so that two copies can run.
-- The docs of the version this app uses are in `deps/hob/guides` and
-  `deps/hob_dev/docs`. Read them before anything online. For a window, begin with
-  `deps/hob/guides/getting-started/first-application.md`.
 
-## See the window
+hob's guides for the version this app uses are in `<%= @guides %>`. Read them before
+anything online:
 
-`mix run --no-halt` opens it and `iex -S mix` does so with a prompt. Closing the window
+| For | Read |
+|---|---|
+| A first window, and its test | `getting-started/first-application.md`, up to "An application with views" |
+| More windows, slow work, crashes, closing | `concepts/processes.md` |
+| Events | `ui/events.md` |
+| Buttons, fields and other controls | `ui/forms-and-controls.md` |
+| Layout and classes | `ui/layout-styling-and-presentation.md` |
+| The database and settings | `concepts/storage.md` |
+| Tests | `testing/application-tests.md`, "Test a window" |
+
+## Run it and look at it
+
+`mix run --no-halt` opens the window and `iex -S mix` does so with a prompt. Closing the window
 ends the app.
 
 To use the window yourself, start `mix hob.server`, which prints how to connect to it
@@ -51,6 +78,12 @@ the person you work for, `aria_snapshot` to read the window, `click` and `fill` 
 `id` from `window.ex` or a label, `screenshot` to look, `logs`, and `stop`. After a change
 to the window, look at it: the tests see what is in it, but not whether it looks right.
 
+Without MCP, start the app with `HOB_INSPECT=1 HOB_HEADLESS=1 mix run --no-halt`, and use
+`mix hob.inspect aria_snapshot`, `mix hob.inspect click add` and
+`mix hob.inspect screenshot window.png` beside it.
+
+On Linux without a display, start either under `xvfb-run`, or there are no pictures.
+
 ## Rules
 
 - **The app starts itself.** Whatever it needs to run belongs under
@@ -59,20 +92,20 @@ to the window, look at it: the tests see what is in it, but not whether it looks
   text refuses it.
 - **Every control has an `id`** that stays the same, or it loses the focus and what is
   being typed.
-- **A class that hob doesn't know does nothing.** hob has a part of Tailwind's: see
-  `deps/hob/guides/ui/layout-styling-and-presentation.md`. The tests fail on others.
+- **A class that hob doesn't know does nothing.** hob has a part of Tailwind's. The tests
+  fail on others. To scroll, use `<scroll>`.
 - **All notes are drawn again at each key.** That is fine for a few thousand. For more,
   use `Hob.UI.virtual_list` and read them in parts.
-- **`Hob.Window` isn't ready.** It is in hob's docs, and can't be shown yet. Use
-  `Hob.View`, and keep what knows of windows in `window.ex`.
-- **Never change the id in `window.ex` once people have the app.** The system knows the
+- **Open another window with `open_window(socket, name, module, args)`.** Closing the main window
+  ends the app, so say in `handle_close/1` of `<%= @module %>.Window` what becomes of the others.
+- **Never change the id in `identity.ex` once people have the app.** The system knows the
   app by it. Before that, change it to one of your own.
 - **Never change a migration that has shipped.** It has already run on machines
   you can't reach. Add a new one: `mix ecto.gen.migration name`.
 - **Two copies may run at once,** because people start apps twice. Don't keep
   state in a file that only one copy can write; use the database.
 - **The app opens even if its data can't be used,** and then has no repo.
-  `<%= @module %>.Window` then shows the problem and what the person can choose, and
+  `<%= @module %>.ProblemWindow` shows the problem and what the person can choose, and
   `<%= @module %>.Application.solve/2` goes on to the main window. Code that
   runs at start can't assume that the repo is there, and reading a setting raises
   until it is: ask `Hob.Settings.loaded?/0` first.
@@ -90,8 +123,17 @@ to the window, look at it: the tests see what is in it, but not whether it looks
 
 - New behaviour comes with a test that fails without it.
 - Use `<%= @module %>.DataCase` for anything that touches the database.
-- Tests open windows in memory, with `Hob.Test`: they need no screen and no native
-  library. Copy from `test/<%= @app %>/window_test.exs`.
+- Tests open windows with `Hob.Test`, and need no screen and no native library:
+
+  ```elixir
+  window = open_window!(<%= @module %>.Window)
+  window |> change(:draft, "Buy milk") |> click(:add) |> await_async()
+  assert text(window) =~ "Buy milk"
+  ```
+
+  They take the tag, and wait until the window has handled it: no `Process.sleep/1`. Copy from
+  `test/<%= @app %>/window_test.exs`.
+- **Don't close the app's windows in a test.** `handle_close/1` ends the app, and the tests with it.
 - Code that parses, validates, encodes or orders gets a `property` as well; copy
   the one in `test/<%= @app %>/note_test.exs`.
 - `mix ci` has to pass before a commit: compile without warnings, format, credo,

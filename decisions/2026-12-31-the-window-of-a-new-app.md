@@ -1,7 +1,8 @@
 # The window of a new app
 
 - Date: 2026-12-31
-- Status: accepted
+- Status: superseded by `2026-12-31-a-new-app-has-a-hob-window.md`, which says what of this
+  still holds
 
 ## Context
 
