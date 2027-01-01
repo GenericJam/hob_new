@@ -21,19 +21,18 @@ defmodule <%= @module %>.Application do
     children =
       [
         {DynamicSupervisor, name: <%= @module %>.Data},
-        {Task.Supervisor, name: <%= @module %>.Tasks}
+        {Task.Supervisor, name: <%= @module %>.Tasks},
+        {Hob.Windows, native: native, name: <%= @module %>.Windows, app_name: identity.name}
       ] ++
         name_and_icon(native, identity) ++
-        [
-          {Hob.Windows, native: native, name: <%= @module %>.Windows, app_name: identity.name},
-          %{id: :first_window, start: {__MODULE__, :open_first_window, []}}
-        ]
+        [%{id: :first_window, start: {__MODULE__, :open_first_window, []}}]
 
     Supervisor.start_link(children, strategy: :rest_for_one, name: <%= @module %>.Supervisor)
   end
 
   # `Hob.Windows` can't be told the app's id and icon. This sets them for its windows, and has
-  # none of its own. Without a screen, as in tests, there is nothing to set.
+  # none of its own. It comes after `Hob.Windows`, so that the windows outlive a crash of it, and
+  # before the first window opens. Without a screen, as in tests, there is nothing to set.
   defp name_and_icon(Hob.Native.GPUI, identity) do
     [{Hob.Display.Native, application_identity: identity, application: <%= @module %>.Identity}]
   end
@@ -69,7 +68,8 @@ defmodule <%= @module %>.Application do
 
   `choice` is one from `problem.choices`. Call it in a task: it can take a while. A
   second call waits for the first, and changes nothing once the data can be used. If the
-  window is closed meanwhile, this is still finished, and then the app ends.
+  person closes the window meanwhile, this is still finished, however long it takes, and then
+  the app ends.
   """
   @spec solve(Hob.Storage.Problem.t(), Hob.Storage.Problem.choice()) :: :ok
   def solve(problem, choice) do
@@ -82,20 +82,28 @@ defmodule <%= @module %>.Application do
 
   defp alone(fun), do: :global.trans({__MODULE__, self()}, fun)
 
-  defp go_on_or_stop(result), do: if(closed?(), do: System.stop(), else: go_on(result))
+  @doc """
+  Ends the app because the person has closed the window of a problem. A choice that is being
+  carried out is finished first.
+  """
+  @spec closed_by_person() :: :ok
+  def closed_by_person do
+    # Never taken back: the app always ends after this.
+    Application.put_env(:<%= @app %>, :closed_by_person, true)
 
-  @doc "Ends the app in ten seconds, if `solve/2` hasn't by then."
-  @spec stop_later() :: :ok
-  def stop_later do
-    {:ok, _timer} = :timer.apply_after(10_000, __MODULE__, :stop_if_closed, [])
+    # It waits for the choice, and ends the app also if that fails.
+    {:ok, _task} =
+      Task.Supervisor.start_child(<%= @module %>.Tasks, fn -> alone(&System.stop/0) end)
+
     :ok
   end
 
-  @doc false
-  @spec stop_if_closed() :: :ok
-  def stop_if_closed, do: if(closed?(), do: System.stop(), else: :ok)
-
-  defp closed?, do: Hob.Windows.list(<%= @module %>.Windows) == []
+  # Not by looking whether a window is open: after a crash of `Hob.Windows` there is none either.
+  defp go_on_or_stop(result) do
+    if Application.get_env(:<%= @app %>, :closed_by_person, false),
+      do: System.stop(),
+      else: go_on(result)
+  end
 
   defp go_on({:ok, _updated}) do
     {:ok, _repo} = DynamicSupervisor.start_child(<%= @module %>.Data, <%= @module %>.Repo)
@@ -126,8 +134,11 @@ defmodule <%= @module %>.Application do
 
   # By force: the window isn't asked, because its `handle_close/1` ends the app.
   defp close_problem_window do
-    closed = Hob.Windows.close(<%= @module %>.Windows, :problem, force: true)
-    true = closed in [:ok, {:error, :not_found}]
-    :ok
+    windows = <%= @module %>.Windows
+
+    case Hob.Windows.close(windows, :problem, force: true) do
+      :ok -> :ok
+      {:error, :not_found} -> :ok
+    end
   end
 end

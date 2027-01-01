@@ -2,7 +2,7 @@ import Config
 
 config :<%= @app %>, ecto_repos: [<%= @module %>.Repo]
 
-# hob keeps its settings and window positions in this database too.
+# hob keeps its settings in this database too.
 config :hob, repo: <%= @module %>.Repo
 
 # At :debug, Ecto logs every value it writes, which is what people typed.

@@ -70,11 +70,8 @@ defmodule HobNew.Project do
       title: name.title,
       id: id(name),
       hob: for(package <- @hob_packages, do: {package, source(package, hob_checkout)}),
-      guides:
-        if(hob_checkout,
-          do: Path.join(app_folder(:hob, hob_checkout), "guides"),
-          else: "deps/hob/guides"
-        )
+      # The folder that has hob's packages, whose guides AGENTS.md names.
+      hob_apps: if(hob_checkout, do: apps_folder(hob_checkout), else: "deps")
     ]
 
     for {template, path} <- @files do
@@ -92,11 +89,11 @@ defmodule HobNew.Project do
 
   # hob_dev names hob too, by its version.
   defp source(package, checkout) do
-    "path: #{inspect(app_folder(package, checkout))}, override: true"
+    path = Path.join(apps_folder(checkout), Atom.to_string(package))
+    "path: #{inspect(path)}, override: true"
   end
 
-  defp app_folder(package, checkout),
-    do: Path.join([Path.expand(checkout), "apps", Atom.to_string(package)])
+  defp apps_folder(checkout), do: Path.join(Path.expand(checkout), "apps")
 
   @doc """
   Writes `files` into `folder`, which must not exist or be empty.

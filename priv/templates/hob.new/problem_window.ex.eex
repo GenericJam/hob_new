@@ -50,7 +50,8 @@ defmodule <%= @module %>.ProblemWindow do
   end
 
   # Not with `start_async/3`, whose tasks end with their window: a choice is finished, even if
-  # the window is closed meanwhile. A large database can take minutes.
+  # the window is closed meanwhile. A large database can take minutes. When it is done, `solve/2`
+  # closes this window, so only its failure is heard here.
   @impl true
   def handle_info({:click, {:choose, choice}, _info}, %{assigns: %{task: nil}} = socket) do
     problem = socket.assigns.problem
@@ -68,20 +69,13 @@ defmodule <%= @module %>.ProblemWindow do
 
   def handle_info({:copy, :copied, _info}, socket), do: {:noreply, assign(socket, copied: true)}
 
-  # Solved. `solve/2` closes this window before it returns, so this is hardly ever heard.
-  def handle_info({task, :ok}, socket) when is_reference(task) do
-    Process.demonitor(task, [:flush])
-    {:noreply, socket}
-  end
-
   def handle_info({:DOWN, _task, :process, _pid, _reason}, socket) do
     {:noreply, assign(socket, task: nil, failed: true)}
   end
 
-  # `solve/2` ends the app when it is done, and finds the window closed.
   @impl true
   def handle_close(socket) do
-    if socket.assigns.task, do: <%= @module %>.Application.stop_later(), else: System.stop()
+    <%= @module %>.Application.closed_by_person()
     {:close, socket}
   end
 

@@ -69,7 +69,7 @@ defmodule HobNew.GeneratedProjectTest do
     installed = Path.join(home, "my_notes")
     env = [{"XDG_DATA_HOME", home}, {"HOB_HOME", nil} | @no_screen]
 
-    assert mix!(folder, ["ci"], env) =~ "1 property, 13 tests"
+    assert mix!(folder, ["ci"], env) =~ "1 property, 14 tests"
     assert File.regular?(Path.join(folder, "tmp/test/my_notes/data/app.db"))
     refute File.exists?(installed), "tests touched the folder an installed app uses"
 
@@ -196,16 +196,7 @@ defmodule HobNew.GeneratedProjectTest do
     refute unsolved =~ "settings weren't saved"
     release!(folder, close(:problem), env)
 
-    # Closing it while a choice is carried out: that is finished first, if it takes less
-    # than ten seconds. The lock holds it up.
-    release!(folder, choose_and_close(), env)
-    release_lock = "Process.sleep(1000)\ntrue = :global.del_lock(lock)\n"
-    output = release!(folder, choose_and_close(release_lock), env)
-    assert output =~ "create table notes"
-    refute output =~ "another window"
-    damage!(installed)
-
-    # Or it goes on when that is solved, by a click in the window for the problem.
+    # It goes on when that is solved, by a click in the window for the problem.
     output =
       release!(
         folder,
@@ -245,12 +236,73 @@ defmodule HobNew.GeneratedProjectTest do
           false = before == main.()
         end
 
+        # A crash of what sets the app's name and icon takes no window along.
+        children = Supervisor.which_children(MyNotes.Supervisor)
+        {_id, name_and_icon, _type, _modules} = List.keyfind(children, Hob.Display.Native, 0)
+        before = main.()
+        Process.exit(name_and_icon, :kill)
+        Process.sleep(1000)
+        true = before == main.()
+
         IO.inspect({problem.kind, MyNotes.Note.all()})
         """,
         env
       )
 
     assert output =~ "{:damaged, []}"
+  end
+
+  @tag :generated
+  test "finishes a choice about damaged data, whatever becomes of its window",
+       %{tmp: tmp, folder: folder} do
+    home = Path.join(tmp, "slow")
+    env = [{"XDG_DATA_HOME", home}, {"HOB_HOME", nil} | @no_screen]
+    make_release!(folder, env)
+    slow_migration!(folder)
+    damage!(Path.join(home, "my_notes"))
+
+    close = """
+    [choice] = Task.Supervisor.children(MyNotes.Tasks)
+    :ok = Hob.Windows.close(MyNotes.Windows, :problem)
+    """
+
+    never_ends = """
+    Process.sleep(60_000)
+    raise "the app didn't end"
+    """
+
+    # The person closes it. Ten seconds are what the app once gave a choice.
+    watch = """
+    spawn(fn ->
+      for _look <- Stream.cycle([1]) do
+        if Hob.Windows.list(MyNotes.Windows) != [], do: IO.puts("another window")
+        Process.sleep(2)
+      end
+    end)
+    """
+
+    output = release!(folder, choose(close <> watch <> never_ends), [{"SLOW_MS", "11000"} | env])
+    assert output =~ "the slow migration is done"
+    refute output =~ "another window"
+
+    # The app ends too if the choice fails after that.
+    damage!(Path.join(home, "my_notes"))
+    fail = "Process.exit(choice, :kill)\n"
+    release!(folder, choose(close <> fail <> never_ends), [{"SLOW_MS", "3000"} | env])
+
+    # hob's process for the windows crashes, which isn't the person closing it.
+    damage!(Path.join(home, "my_notes"))
+
+    crash = """
+    Process.exit(Process.whereis(MyNotes.Windows), :kill)
+    Process.sleep(8000)
+    [%{name: :main, status: :ok}] = Hob.Windows.list(MyNotes.Windows)
+    IO.puts("the main window is open")
+    """
+
+    output = release!(folder, choose(crash), [{"SLOW_MS", "1000"} | env])
+    assert output =~ "the slow migration is done"
+    assert output =~ "the main window is open"
   end
 
   @tag :generated
@@ -273,7 +325,7 @@ defmodule HobNew.GeneratedProjectTest do
     for app <- ["note", "sandbox", "hob_notes", String.duplicate("long_app", 8)] do
       other = write!(app, tmp, System.get_env("HOB_CHECKOUT"))
       File.cp!(Path.join(folder, "mix.lock"), Path.join(other, "mix.lock"))
-      assert mix!(other, ["ci"], shared ++ @no_screen) =~ "1 property, 13 tests"
+      assert mix!(other, ["ci"], shared ++ @no_screen) =~ "1 property, 14 tests"
     end
   end
 
@@ -375,28 +427,35 @@ defmodule HobNew.GeneratedProjectTest do
     """
   end
 
-  defp choose_and_close(meanwhile \\ "") do
+  # Clicks on a choice, and does `meanwhile` once it is being carried out.
+  defp choose(meanwhile) do
     """
-    lock = {MyNotes.Application, self()}
-    true = :global.set_lock(lock)
-
     window = Hob.Windows.whereis(MyNotes.Windows, :problem)
     send(window, {:click, {:choose, :start_empty}, %{modifiers: []}})
-    [%{assigns: %{task: task}}] = Hob.Windows.list(MyNotes.Windows)
+    Process.sleep(500)
+    [%{name: :problem, assigns: %{task: task}}] = Hob.Windows.list(MyNotes.Windows)
     true = is_reference(task)
-    :ok = Hob.Windows.close(MyNotes.Windows, :problem)
-
-    spawn(fn ->
-      for _look <- Stream.cycle([1]) do
-        if Hob.Windows.list(MyNotes.Windows) != [], do: IO.puts("another window")
-        Process.sleep(2)
-      end
-    end)
 
     #{meanwhile}
-    Process.sleep(60_000)
-    raise "the app didn't end"
     """
+  end
+
+  # One in the release, that takes as long as SLOW_MS says.
+  defp slow_migration!(folder) do
+    migrations = "_build/prod/rel/my_notes/lib/my_notes-0.1.0/priv/repo/migrations"
+    file = Path.join([folder, migrations, "20260102000000_slow.exs"])
+    on_exit(fn -> File.rm!(file) end)
+
+    File.write!(file, """
+    defmodule MyNotes.Repo.Migrations.Slow do
+      use Ecto.Migration
+
+      def change do
+        "SLOW_MS" |> System.fetch_env!() |> String.to_integer() |> Process.sleep()
+        IO.puts("the slow migration is done")
+      end
+    end
+    """)
   end
 
   defp damage!(installed) do

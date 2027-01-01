@@ -12,13 +12,21 @@ defmodule <%= @module %>.ProblemWindowTest do
     assert find!(tree(window), id: "copy").attrs.clipboard_text == "not a database: \uFFFD"
   end
 
+  @tag :capture_log
   test "the first click on a choice turns the choices off, until it fails" do
     window = open_window!(<%= @module %>.ProblemWindow, %{problem: problem()})
-    click(window, {:choose, :retry})
-    assert find!(tree(window), id: "choice-retry").attrs.disabled
-    assert find!(tree(window), id: "choice-start_empty").attrs.disabled
 
-    send_view(window, {:DOWN, assigns(window).task, :process, self(), :killed})
+    # The choice waits for this, so that it can be made to fail.
+    :global.trans({<%= @module %>.Application, self()}, fn ->
+      click(window, {:choose, :retry})
+      assert find!(tree(window), id: "choice-retry").attrs.disabled
+      assert find!(tree(window), id: "choice-start_empty").attrs.disabled
+
+      [choice] = Task.Supervisor.children(<%= @module %>.Tasks)
+      Process.exit(choice, :kill)
+      await_window(window, & &1.failed)
+    end)
+
     refute find!(tree(window), id: "choice-retry").attrs.disabled
     assert text(window) =~ "That didn't work. Try again."
   end

@@ -6,6 +6,15 @@ defmodule <%= @module %>.WindowTest do
     assert text(window!(<%= @module %>.Windows, :main)) =~ "No notes yet."
   end
 
+  @tag :capture_log
+  test "the window opens again if hob's process for the windows crashes" do
+    windows = Process.whereis(<%= @module %>.Windows)
+    Process.exit(windows, :kill)
+    wait_for_another(windows)
+
+    assert text(window!(<%= @module %>.Windows, :main)) =~ "No notes yet."
+  end
+
   test "a note that is written and added is kept and shown" do
     window = open_window!(<%= @module %>.Window)
     window |> change(:draft, "Buy milk") |> click(:add) |> await_async()
@@ -45,23 +54,24 @@ defmodule <%= @module %>.WindowTest do
     assert {:stay, %{assigns: %{closing: true}}} = <%= @module %>.Window.handle_close(saving)
   end
 
-  test "an empty note isn't kept, and the window says so" do
+  test "a blank note isn't added, by the button or by Enter" do
     window = open_window!(<%= @module %>.Window)
-    window |> click(:add) |> await_async()
+    change(window, :draft, "  ")
+    assert find!(tree(window), id: "add").attrs.disabled
 
-    assert text(window) =~ "Write something first."
+    window |> submit(:add, "  ") |> await_async()
     assert <%= @module %>.Note.all() == []
+    assert assigns(window).error == nil
   end
 
   # Called directly too: here it is written while the note is being saved.
-  test "what is written meanwhile stays, and isn't blamed for an empty note" do
+  test "what is written meanwhile stays" do
     socket = Hob.Socket.new(<%= @module %>.Window)
-    saving = Hob.Socket.assign(socket, draft: "Buy milk", error: nil, notes: [], closing: false)
+    saving = Hob.Socket.assign(socket, draft: "Buy milk", notes: [], saving: true, closing: false)
+    added = {:ok, {:ok, %{body: "Buy"}}}
 
-    for {draft, result} <- [{"", {:error, :blank}}, {"Buy", {:ok, %{body: "Buy"}}}] do
-      {:noreply, socket} = <%= @module %>.Window.handle_async({:add, draft}, {:ok, result}, saving)
-      assert %{draft: "Buy milk", error: nil, saving: false} = socket.assigns
-    end
+    {:noreply, socket} = <%= @module %>.Window.handle_async({:add, "Buy"}, added, saving)
+    assert %{draft: "Buy milk", notes: [%{body: "Buy"}], saving: false} = socket.assigns
   end
 
   @tag :capture_log
@@ -77,5 +87,16 @@ defmodule <%= @module %>.WindowTest do
     assert text(window) =~ "The note couldn't be saved. Try again."
     assert find!(tree(window), id: "draft").attrs.value == "Buy milk"
     refute find!(tree(window), id: "add").attrs.disabled
+  end
+
+  # The supervisor answers once it has also started what comes after `Hob.Windows`.
+  defp wait_for_another(windows) do
+    children = Supervisor.which_children(<%= @module %>.Supervisor)
+    {_id, now, _type, _modules} = List.keyfind(children, Hob.Windows, 0)
+
+    if now in [windows, :restarting] do
+      Process.sleep(5)
+      wait_for_another(windows)
+    end
   end
 end

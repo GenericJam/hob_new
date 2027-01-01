@@ -18,7 +18,7 @@ HEEx, with a socket and its assigns. What differs:
   | `on_submit={:save}`, Enter in a field | `{:submit, :save, value}` |
 
   A tag is any term, so what belongs to an element goes in it: `on_click={{:delete, note.id}}`.
-  `<%= @guides %>/ui/events.md` has every event.
+  `<%= @hob_apps %>/hob/guides/ui/events.md` has every event.
 - **Don't write a catch-all `handle_info/2`.** In development and tests hob names an event that
   no clause takes. A catch-all hides that.
 - **Attributes for events begin with `on_`.** hob doesn't refuse LiveView's names in every case.
@@ -29,14 +29,20 @@ HEEx, with a socket and its assigns. What differs:
 - **Each window is a process.** `self()`, `send/2`, timers and PubSub work as in any process, and
   a slow callback stops its own window only.
 - **Slow work, the database included, goes through `start_async/3`** and comes back in
-  `handle_async/3`. Such a task ends with its window.
+  `handle_async/3`. Such a task ends with its window, so a write must be finished before the
+  window closes: have `handle_close/1` return `{:stay, socket}` while one runs. In `window.ex`
+  `save/3` does that for any write, if `handle_async/3` ends with `saved/1` or `not_saved/1`. It
+  takes one write at a time, so give its button `disabled={@saving}`.
 - **A callback that raises is undone and logged,** and the window goes on with the state before
   it. If the process dies, the window opens again from `mount`, and its assigns are lost.
 - **`handle_close/1` is the close button.** It returns `{:close, socket}` or `{:stay, socket}`.
 
-`Hob.Window` is new and tried on Linux with X11 only. The docs of `Hob.Native.GPUI` list what it
-lacks; menus, shortcuts and file dialogs are among it. hob's guides also describe an older kind of
-window. Don't mix the two: what has `handle_event` or `Hob.Runtime` in it isn't for this app.
+`Hob.Window` is new and tried on Linux with X11 only. Menus, shortcuts and file dialogs are among
+what it lacks. The docs of `Hob.Native.GPUI` have the list:
+`<%= @hob_apps %>/hob_native/lib/hob/native/gpui.ex`.
+
+hob's guides also describe an older kind of window. Don't mix the two: what has `handle_event` or
+`Hob.Runtime` in it isn't for this app.
 
 ## Where things are
 
@@ -53,7 +59,7 @@ window. Don't mix the two: what has `handle_event` or `Hob.Runtime` in it isn't 
 - `hob.exs` has what the packages need, `mix hob.release`.
 - `rel/` turns off Erlang distribution in a release, so that two copies can run.
 
-hob's guides for the version this app uses are in `<%= @guides %>`. Read them before
+hob's guides for the version this app uses are in `<%= @hob_apps %>/hob/guides`. Read them before
 anything online:
 
 | For | Read |
@@ -97,7 +103,7 @@ On Linux without a display, start either under `xvfb-run`, or there are no pictu
 - **All notes are drawn again at each key.** That is fine for a few thousand. For more,
   use `Hob.UI.virtual_list` and read them in parts.
 - **Open another window with `open_window(socket, name, module, args)`.** Closing the main window
-  ends the app, so say in `handle_close/1` of `<%= @module %>.Window` what becomes of the others.
+  ends the app, and hob then ends the others without asking their `handle_close/1`.
 - **Never change the id in `identity.ex` once people have the app.** The system knows the
   app by it. Before that, change it to one of your own.
 - **Never change a migration that has shipped.** It has already run on machines
