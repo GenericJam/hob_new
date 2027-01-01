@@ -6,6 +6,7 @@ defmodule <%= @module %>.WindowTest do
     assert text(window!(<%= @module %>.Windows, :main)) =~ "No notes yet."
   end
 
+  # The app ends after three such crashes in five seconds, so one test of this kind is enough.
   @tag :capture_log
   test "the window opens again if hob's process for the windows crashes" do
     windows = Process.whereis(<%= @module %>.Windows)
@@ -64,6 +65,14 @@ defmodule <%= @module %>.WindowTest do
     assert assigns(window).error == nil
   end
 
+  test "after any write that failed, the window can be closed" do
+    socket = Hob.Socket.new(<%= @module %>.Window)
+    saving = Hob.Socket.assign(socket, error: nil, saving: true, closing: true)
+
+    {:noreply, socket} = <%= @module %>.Window.handle_async(:another_write, {:exit, :busy}, saving)
+    assert %{error: "That couldn't be saved." <> _, saving: false, closing: false} = socket.assigns
+  end
+
   # Called directly too: here it is written while the note is being saved.
   test "what is written meanwhile stays" do
     socket = Hob.Socket.new(<%= @module %>.Window)
@@ -84,7 +93,7 @@ defmodule <%= @module %>.WindowTest do
 
     window |> change(:draft, "Buy milk") |> click(:add) |> await_async()
 
-    assert text(window) =~ "The note couldn't be saved. Try again."
+    assert text(window) =~ "That couldn't be saved. Try again."
     assert find!(tree(window), id: "draft").attrs.value == "Buy milk"
     refute find!(tree(window), id: "add").attrs.disabled
   end

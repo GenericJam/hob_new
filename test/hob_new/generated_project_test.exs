@@ -69,7 +69,7 @@ defmodule HobNew.GeneratedProjectTest do
     installed = Path.join(home, "my_notes")
     env = [{"XDG_DATA_HOME", home}, {"HOB_HOME", nil} | @no_screen]
 
-    assert mix!(folder, ["ci"], env) =~ "1 property, 14 tests"
+    assert mix!(folder, ["ci"], env) =~ "1 property, 15 tests"
     assert File.regular?(Path.join(folder, "tmp/test/my_notes/data/app.db"))
     refute File.exists?(installed), "tests touched the folder an installed app uses"
 
@@ -166,7 +166,7 @@ defmodule HobNew.GeneratedProjectTest do
       {:error, :refused} = Hob.Windows.close(MyNotes.Windows, :main)
       %{saving: true, closing: true} = assigns.()
       Process.sleep(7000)
-      %{draft: "kept", saving: false, closing: false, error: "The note couldn't" <> _} = assigns.()
+      %{draft: "kept", saving: false, closing: false, error: "That couldn't" <> _} = assigns.()
 
       add.()
       %{saving: true} = assigns.()
@@ -325,7 +325,7 @@ defmodule HobNew.GeneratedProjectTest do
     for app <- ["note", "sandbox", "hob_notes", String.duplicate("long_app", 8)] do
       other = write!(app, tmp, System.get_env("HOB_CHECKOUT"))
       File.cp!(Path.join(folder, "mix.lock"), Path.join(other, "mix.lock"))
-      assert mix!(other, ["ci"], shared ++ @no_screen) =~ "1 property, 14 tests"
+      assert mix!(other, ["ci"], shared ++ @no_screen) =~ "1 property, 15 tests"
     end
   end
 

@@ -58,8 +58,10 @@ defmodule <%= @module %>.Window do
     {:noreply, socket |> assign(draft: left, notes: [note | socket.assigns.notes]) |> saved()}
   end
 
-  def handle_async({:add, _draft}, _failed, socket) do
-    {:noreply, socket |> assign(error: "The note couldn't be saved. Try again.") |> not_saved()}
+  # For any write, and so the last clause: after a failure that none hears of, `saving` would
+  # stay, and the window could never be closed.
+  def handle_async(_write, _failed, socket) do
+    {:noreply, socket |> assign(error: "That couldn't be saved. Try again.") |> not_saved()}
   end
 
   # What is being saved is saved first. If that fails, the window stays and says so.

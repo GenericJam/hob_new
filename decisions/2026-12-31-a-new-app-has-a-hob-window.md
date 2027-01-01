@@ -64,6 +64,9 @@ classes still holds.
   isn't told. It then runs with nothing to see
   ([hob#67](https://github.com/GenericJam/hob/issues/67)).
 - A choice that takes minutes after its window is closed runs with nothing to see.
+- If a window's process dies and the person closes the window before the next one is ready, hob
+  closes it without asking `handle_close/1`, and the app runs on with nothing to see. hob#67 would
+  solve that too. It takes a click within milliseconds.
 - SIGTERM during a save that waits for another copy of the app loses that note. hob ends the
   windows then without asking `handle_close/1`.
 - A save that hangs without an error, as on a network drive that is gone, keeps the window open.

@@ -31,8 +31,9 @@ HEEx, with a socket and its assigns. What differs:
 - **Slow work, the database included, goes through `start_async/3`** and comes back in
   `handle_async/3`. Such a task ends with its window, so a write must be finished before the
   window closes: have `handle_close/1` return `{:stay, socket}` while one runs. In `window.ex`
-  `save/3` does that for any write, if `handle_async/3` ends with `saved/1` or `not_saved/1`. It
-  takes one write at a time, so give its button `disabled={@saving}`.
+  `save/3` does that for any write. Give a new one its own clause of `handle_async/3` for success,
+  which ends with `saved/1`; the last clause hears of every failure. It takes one write at a
+  time, so give its button `disabled={@saving}`.
 - **A callback that raises is undone and logged,** and the window goes on with the state before
   it. If the process dies, the window opens again from `mount`, and its assigns are lost.
 - **`handle_close/1` is the close button.** It returns `{:close, socket}` or `{:stay, socket}`.
