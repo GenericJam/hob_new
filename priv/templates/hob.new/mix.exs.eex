@@ -29,7 +29,7 @@ defmodule <%= @module %>.MixProject do
       <% end %>
       {:ecto_sqlite3, "~> 0.27"},
       # `mix hob.release`, and `mix hob.server` with its web server. The app runs without them.
-      {:hob_dev, "~> 0.1.0-rc.1", only: :dev, runtime: false},
+      {:hob_dev, "~> 0.1.0-rc.2", only: :dev, runtime: false},
       {:bandit, "~> 1.5", only: :dev},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:ex_slop, "~> 0.4", only: [:dev, :test], runtime: false},

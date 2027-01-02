@@ -41,7 +41,8 @@ When in doubt about a design, do what mob does.
   generated project's tests need `HOB_CHECKOUT`, and CI checks hob out at `HOB_COMMIT` in
   `.github/workflows/test.yml`.
 - **A placeholder must not look finished.** The id is under `com.example`, and the
-  publisher is `nil`, so that `mix hob.release --check` asks for it.
+  publisher is `nil`, so that `mix hob.release --check` refuses both. hob_dev knows the id by
+  its beginning and the picture by its SHA-256: change either here and there together.
 - **Generate outside this checkout.** Credo also reads the `.credo.exs` of every
   folder above a project, so one made in `tmp/` here is judged by our rules and
   not its own.

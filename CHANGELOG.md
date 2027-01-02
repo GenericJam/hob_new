@@ -19,4 +19,6 @@
   Hex. It offers to fetch the packages, and has no options.
 - `HobNew.Name` checks the name of a new app and works out its module name and window
   title. It refuses the names of all packages that a new app uses.
+- A new app asks for hob 0.1.0-rc.2, which needs no line in `config.exs` to choose its native library.
+- The README of a new app says that `mix hob.release --check` refuses the id `com.example`.
 - The version before Hex installs with `mix archive.install github GenericJam/hob_new`.

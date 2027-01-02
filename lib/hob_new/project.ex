@@ -51,7 +51,7 @@ defmodule HobNew.Project do
   # project made without a checkout of hob doesn't work yet. The next release will have it and
   # fits this requirement too. Then name that release here, and have CI take hob from Hex again:
   # `.github/workflows/test.yml` checks out a commit of hob until then.
-  @hob_version "~> 0.1.0-rc.1"
+  @hob_version "~> 0.1.0-rc.2"
   @hob_packages [:hob, :hob_native, :hob_components]
 
   @doc """

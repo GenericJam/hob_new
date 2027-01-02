@@ -51,7 +51,7 @@ defmodule HobNew.ProjectTest do
   test "hob comes from Hex, or from a checkout of its repository" do
     {:ok, name} = Name.parse("my_notes")
 
-    assert Map.new(Project.files(name))["mix.exs"] =~ ~s({:hob_native, "~> 0.1.0-rc.1"})
+    assert Map.new(Project.files(name))["mix.exs"] =~ ~s({:hob_native, "~> 0.1.0-rc.2"})
 
     assert Map.new(Project.files(name, "/src/hob"))["mix.exs"] =~
              ~s({:hob_native, path: "/src/hob/apps/hob_native", override: true})

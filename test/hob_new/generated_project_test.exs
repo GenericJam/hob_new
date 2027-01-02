@@ -280,9 +280,10 @@ defmodule HobNew.GeneratedProjectTest do
   test "mix hob.release says what the author still has to do", %{folder: folder} do
     {output, 1} = mix(folder, ["hob.release", "--check"], @no_screen)
 
+    assert output =~ "The id com.example.my-notes is a placeholder"
     assert output =~ "names no publisher"
     assert output =~ "mix hob.icon --platforms"
-    assert output |> String.split("\n  * ") |> length() == 3, output
+    assert output |> String.split("\n  * ") |> length() == 4, output
   end
 
   @tag :generated
@@ -306,18 +307,23 @@ defmodule HobNew.GeneratedProjectTest do
   test "the packaged app, installed, opens its window and keeps a note",
        %{tmp: tmp, folder: folder} do
     hob_exs = Path.join(folder, "hob.exs")
-    config = File.read!(hob_exs)
+    windows = Path.join(folder, "lib/my_notes/windows.ex")
+    made = for file <- [hob_exs, windows], do: {file, File.read!(file)}
 
     # The other tests use this project too, and one wants it as it was made.
     on_exit(fn ->
-      File.write!(hob_exs, config)
+      for {file, content} <- made, do: File.write!(file, content)
       File.rm_rf!(Path.join(folder, "priv/branding/generated"))
     end)
 
-    File.write!(
-      hob_exs,
-      String.replace(config, "publisher: nil", ~s(publisher: "A <a@example.com>"))
-    )
+    # What the README tells an author to do first.
+    for {file, old, new} <- [
+          {hob_exs, "publisher: nil", ~s(publisher: "A <a@example.com>")},
+          {windows, "com.example.my-notes", "org.my-domain.my-notes"}
+        ] do
+      assert File.read!(file) =~ old
+      File.write!(file, String.replace(File.read!(file), old, new))
+    end
 
     mix!(folder, ["hob.icon", "--platforms"], @no_screen)
     mix!(folder, ["hob.release"], @no_screen)
@@ -337,7 +343,8 @@ defmodule HobNew.GeneratedProjectTest do
       {"DBUS_SESSION_BUS_ADDRESS", nil},
       {"DISPLAY", nil},
       {"WAYLAND_DISPLAY", nil},
-      {"HOB_HOME", nil}
+      {"HOB_HOME", nil},
+      {"HOB_HEADLESS", nil}
     ]
 
     [tarball] = Path.wildcard(Path.join(folder, "dist/*.tar.gz"))
@@ -348,7 +355,7 @@ defmodule HobNew.GeneratedProjectTest do
     script = """
     #{home}/.local/bin/my_notes &
     app=$!
-    for _ in $(seq 60); do xprop -name "My Notes" WM_CLASS 2>&1 | grep com.example && break; sleep 1; done
+    for _ in $(seq 60); do xprop -name "My Notes" WM_CLASS 2>&1 | grep org.my-domain && break; sleep 1; done
     sleep 3
     xdotool type "from the keyboard"
     xdotool key Return
@@ -358,7 +365,7 @@ defmodule HobNew.GeneratedProjectTest do
     """
 
     screen = ["-a", "dbus-run-session", "--", "sh", "-c", script]
-    assert run!("xvfb-run", screen, tmp, env) =~ ~s("com.example.my-notes")
+    assert run!("xvfb-run", screen, tmp, env) =~ ~s("org.my-domain.my-notes")
 
     database = Path.join(home, "data/my_notes/app.db")
 

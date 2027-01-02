@@ -1,7 +1,8 @@
 # Placeholders in a new app don't look finished
 
 - Date: 2026-12-31
-- Status: accepted
+- Status: accepted; that `mix hob.release` accepts `com.example` is superseded by
+  `2027-01-01-hob-release-refuses-the-placeholder-id.md`
 
 ## Context
 
