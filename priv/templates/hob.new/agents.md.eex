@@ -5,7 +5,7 @@ with [hob](https://github.com/GenericJam/hob).
 
 ## It looks like LiveView, and differs
 
-True of hob 0.1.0-rc.1. The first two go away with its next release.
+True of hob 0.1.0-rc.2. The first two go away with its next release.
 
 - **Write `{assigns.name}` in `~HOB`,** never `{@name}`, which shows nothing. The compiler
   only warns of an "undefined module attribute".

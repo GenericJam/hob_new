@@ -46,7 +46,7 @@ defmodule HobNew.Project do
   ]
 
   # "~> 0.1" wouldn't find a release candidate.
-  @hob_version "~> 0.1.0-rc.1"
+  @hob_version "~> 0.1.0-rc.2"
   @hob_packages [:hob, :hob_native, :hob_components]
 
   @doc """
