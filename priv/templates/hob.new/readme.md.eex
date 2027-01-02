@@ -33,8 +33,8 @@ tarball on Linux, a `.dmg` on macOS, an installer and a zip on Windows. Before t
 4. Say in `hob.exs` who publishes the app.
 5. Add a `description:` to `project` in `mix.exs`, for software centres.
 
-`mix hob.release --check` says what is missing, but takes `com.example` and this picture as
-they are. `deps/hob_dev/docs/release.md` has the rest, such as signing.
+`mix hob.release --check` says what is missing. It refuses `com.example`, and only warns of
+this picture. `deps/hob_dev/docs/release.md` has the rest, such as signing.
 
 ## Where the data is
 
