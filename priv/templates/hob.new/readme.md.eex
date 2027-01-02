@@ -4,8 +4,8 @@ A desktop app in Elixir, made with [hob](https://github.com/GenericJam/hob).
 
 ```bash
 mix deps.get
-mix run --no-halt    # open the window; closing it ends the app
-iex -S mix           # the same, with a prompt
+mix run --no-halt    # open the window; closing it ends the app, except on macOS
+iex -S mix           # the same, with a prompt, and the app goes on
 mix ci               # compile, format, credo, tests
 ```
 
@@ -24,7 +24,7 @@ starts the app, reads the window, clicks, types and takes screenshots.
 `mix hob.release` makes what people install, for the system you run it on: a `.deb` and a
 tarball on Linux, a `.dmg` on macOS, an installer and a zip on Windows. Before the first one:
 
-1. Change the id in `lib/<%= @app %>/window.ex` to one under a domain of yours.
+1. Change the id in `lib/<%= @app %>/windows.ex` to one under a domain of yours.
    `com.example` is a placeholder. Never change it once people have the app.
 2. Put your own picture in the place of `priv/branding/icon.png`, a square PNG of
    1024×1024.

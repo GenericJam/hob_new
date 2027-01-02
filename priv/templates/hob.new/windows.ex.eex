@@ -1,0 +1,12 @@
+defmodule <%= @module %>.Windows do
+  @moduledoc """
+  The app's windows, and who the app is, for the system and for the packages.
+
+  `<%= @module %>.Windows.open/4` opens another window from anywhere.
+  """
+
+  # Change the id to one under a domain of yours before anybody installs the app, and
+  # never after that: the system knows the app by it. The icons are named after it, so
+  # run `mix hob.icon --platforms` then.
+  use Hob.Windows, otp_app: :<%= @app %>, name: "<%= @title %>", id: "<%= @id %>"
+end

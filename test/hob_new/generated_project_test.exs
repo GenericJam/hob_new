@@ -10,8 +10,8 @@ defmodule HobNew.GeneratedProjectTest do
   #     mix test --include display       # also packages the app and opens its window
   #
   # With HOB_CHECKOUT=/path/to/hob the project gets hob from there. Its native library is
-  # then built with Rust.
-  @moduletag timeout: :timer.minutes(20)
+  # then built with Rust. Until a release on Hex has Hob.Window, the tests pass only that way.
+  @moduletag timeout: :timer.minutes(90)
 
   # Windows without a screen: never on the one of the person who runs this.
   @no_screen [{"HOB_HEADLESS", "1"}, {"DISPLAY", nil}, {"WAYLAND_DISPLAY", nil}]
@@ -28,28 +28,41 @@ defmodule HobNew.GeneratedProjectTest do
     File.mkdir_p!(tmp)
     on_exit(fn -> File.rm_rf!(tmp) end)
 
+    folder = Path.join(tmp, "my_notes")
+
     case System.get_env("HOB_CHECKOUT") do
-      nil -> install_and_run!(tmp)
-      checkout -> "my_notes" |> write!(tmp, checkout) |> mix!(["deps.get"])
+      nil ->
+        assert install_and_run!(tmp, "y") =~ "cd my_notes\n    mix run --no-halt"
+
+      checkout ->
+        # One that isn't there must not look like a fault of the project.
+        assert File.regular?(Path.join(checkout, "apps/hob/mix.exs")),
+               "HOB_CHECKOUT=#{checkout} is no checkout of hob"
+
+        assert install_and_run!(tmp, "n") =~ "cd my_notes\n    mix deps.get\n"
+        # The files that say where hob is.
+        for {path, content} <- files("my_notes", checkout),
+            path in ["AGENTS.md", "mix.exs"],
+            do: File.write!(Path.join(folder, path), content)
+
+        mix!(folder, ["deps.get"])
     end
 
-    folder = Path.join(tmp, "my_notes")
     %{tmp: tmp, folder: folder, home: Path.join(tmp, "home")}
   end
 
-  # As somebody who installs hob_new does it: from the archive, outside the checkout, with
-  # a yes to the question about the packages.
-  defp install_and_run!(tmp) do
+  # As somebody who installs hob_new does it: from the archive, outside the checkout. `answer`
+  # is for the question about the packages.
+  defp install_and_run!(tmp, answer) do
     archive = Path.join(tmp, "hob_new.ez")
     env = [{"MIX_HOME", Path.join(tmp, "mix_home")}]
 
     run!("mix", ["archive.build", "-o", archive], File.cwd!(), [])
     run!("mix", ["archive.install", "--force", archive], tmp, env)
-    output = run!("sh", ["-c", "echo y | mix hob.new my_notes"], tmp, env)
+    output = run!("sh", ["-c", "echo #{answer} | mix hob.new my_notes"], tmp, env)
 
     assert output =~ "Made My Notes in the folder my_notes."
-    assert output =~ "cd my_notes\n    mix run --no-halt"
-    assert File.dir?(Path.join(tmp, "my_notes/deps/hob"))
+    output
   end
 
   @tag :generated
@@ -59,7 +72,7 @@ defmodule HobNew.GeneratedProjectTest do
     installed = Path.join(home, "my_notes")
     env = [{"XDG_DATA_HOME", home}, {"HOB_HOME", nil} | @no_screen]
 
-    assert mix!(folder, ["ci"], env) =~ "1 property, 12 tests"
+    assert mix!(folder, ["ci"], env) =~ "1 property, 8 tests"
     assert File.regular?(Path.join(folder, "tmp/test/my_notes/data/app.db"))
     refute File.exists?(installed), "tests touched the folder an installed app uses"
 
@@ -67,7 +80,21 @@ defmodule HobNew.GeneratedProjectTest do
     native = "IO.puts(Hob.Native.NIF.compiled?())"
     assert mix!(folder, ["run", "-e", native], [{"MIX_ENV", "test"} | env]) =~ "false"
 
-    mix!(folder, ["run", "-e", add("from development")], env)
+    # What its AGENTS.md sends an agent to read.
+    agents = File.read!(Path.join(folder, "AGENTS.md"))
+    [hob] = Regex.run(~r/`(\S+\/hob)\/usage-rules\.md`/, agents, capture: :all_but_first)
+
+    guides =
+      for [name] <- Regex.scan(~r/`([a-z-]+\/[a-z-]+\.md)`/, agents, capture: :all_but_first),
+          do: Path.join("guides", name)
+
+    assert [_first, _second | _others] = guides
+
+    for file <- ["usage-rules.md" | guides],
+        do: assert(File.regular?(Path.expand(Path.join(hob, file), folder)), "hob has no #{file}")
+
+    # Closing the window ends `mix run` too.
+    mix!(folder, ["run", "--no-halt", "-e", add("from development") <> "\n" <> close(:main)], env)
     assert File.regular?(Path.join(folder, "tmp/dev/my_notes/data/app.db"))
     refute File.exists?(installed), "development touched the folder an installed app uses"
 
@@ -96,8 +123,8 @@ defmodule HobNew.GeneratedProjectTest do
     refute logs =~ "INSERT INTO", "an installed app would log what people write"
     refute logs =~ "[error]", logs
 
-    # Another copy of the app is writing, so the setting waits in memory. Only the
-    # app's prep_stop/1 keeps it from being lost.
+    # Another copy of the app is writing, so the setting waits in memory, and is saved as the
+    # app ends.
     release!(
       folder,
       """
@@ -129,38 +156,30 @@ defmodule HobNew.GeneratedProjectTest do
     end
 
     # Closing the window ends the app: it would go on for ever, with nothing to see.
-    release!(folder, close(), env)
+    release!(folder, close(:main), env)
 
-    # While another copy of the app is writing, the window answers all the same. A note that
-    # is being saved is saved before the app ends.
+    # Another copy of the app is writing. If that takes longer than a write waits, the window says
+    # so. And a window that is closed during a write closes after it.
     release!(
       folder,
       """
       {:ok, other} = Exqlite.Sqlite3.open(MyNotes.Repo.config()[:database])
       :ok = Exqlite.Sqlite3.execute(other, "BEGIN IMMEDIATE")
 
-      event = fn event ->
-        started = System.monotonic_time(:millisecond)
-        event = Map.put(event, :window_id, 1)
-        {:ok, _event, _windows} = Hob.Runtime.dispatch_event(MyNotes.Window, event)
-        true = System.monotonic_time(:millisecond) - started < 1000
+      add = fn ->
+        window = Hob.Windows.whereis(MyNotes.Windows, :main)
+        send(window, {:change, :draft, "kept"})
+        send(window, {:submit, :add, "kept"})
       end
 
-      assigns = fn ->
-        [%{root: {MyNotes.Window.Notes, assigns}}] = Hob.Runtime.windows(MyNotes.Window)
-        assigns
-      end
-
-      # Longer than Ecto waits.
-      event.(%{type: :submit, event: "add", value: "kept"})
-      event.(%{type: :window_close_request})
+      add.()
       Process.sleep(7000)
-      %{body: "kept", saving: false, closing: false, error: "The note couldn't" <> _} = assigns.()
+      [%{status: :ok, assigns: assigns}] = Hob.Windows.list(MyNotes.Windows)
+      %{draft: "kept", error: "That couldn't" <> _} = assigns
 
-      event.(%{type: :submit, event: "add", value: "kept"})
-      event.(%{type: :window_close_request})
-      Process.sleep(500)
-      %{saving: true} = assigns.()
+      add.()
+      spawn(fn -> Hob.Windows.close(MyNotes.Windows, :main) end)
+      Process.sleep(1000)
       :ok = Exqlite.Sqlite3.execute(other, "COMMIT")
       Process.sleep(60_000)
       raise "the app didn't end"
@@ -170,6 +189,40 @@ defmodule HobNew.GeneratedProjectTest do
 
     bodies = "IO.inspect(for note <- MyNotes.Note.all(), do: note.body)"
     assert release!(folder, bodies, env) =~ ~s(["kept", )
+  end
+
+  @tag :generated
+  test "a note that is kept isn't offered again when only reading fails",
+       %{tmp: tmp, folder: folder} do
+    env = [{"XDG_DATA_HOME", Path.join(tmp, "unread")}, {"HOB_HOME", nil} | @no_screen]
+    make_release!(folder, env)
+
+    # The table gets another name as soon as the note is in it, so reading it fails.
+    output =
+      release!(
+        folder,
+        """
+        rename = fn
+          _event, _times, %{query: "INSERT INTO " <> _}, _config ->
+            MyNotes.Repo.query!("ALTER TABLE notes RENAME TO kept")
+
+          _event, _times, _query, _config ->
+            :ok
+        end
+
+        :ok = :telemetry.attach("rename", [:my_notes, :repo, :query], rename, nil)
+
+        window = MyNotes.Windows.whereis(:main)
+        for event <- [{:change, :draft, "once"}, {:submit, :add, "once"}, {:submit, :add, "once"}],
+            do: send(window, event)
+
+        [%{status: :ok, assigns: assigns}] = MyNotes.Windows.list(timeout: 5000)
+        IO.inspect({assigns.draft, assigns.error, MyNotes.Repo.query!("SELECT body FROM kept").rows})
+        """,
+        env
+      )
+
+    assert output =~ ~s({"", "The notes can't be read now, so this list may be old.", [["once"]]})
   end
 
   @tag :generated
@@ -184,49 +237,36 @@ defmodule HobNew.GeneratedProjectTest do
     unsolved = release!(folder, "false = Hob.Settings.loaded?()", env)
     assert unsolved =~ "[error] Your data can't be read"
     refute unsolved =~ "settings weren't saved"
-    release!(folder, close(), env)
+    release!(folder, close(:hob_storage_problem), env)
 
-    # Closing it while a choice is carried out: that is finished first, if it takes less
-    # than ten seconds. The lock holds it up.
-    release!(folder, choose_and_close(), env)
-    release_lock = "Process.sleep(1000)\ntrue = :global.del_lock(lock)\n"
-    output = release!(folder, choose_and_close(release_lock), env)
-    assert output =~ "create table notes"
-    refute output =~ "another window"
-    damage!(installed)
-
-    # Or it goes on when that is solved, by a click in the window for the problem.
+    # It goes on when that is solved, by a click in hob's window for the problem.
     output =
       release!(
         folder,
         """
-        [%{root: {MyNotes.Window.Problem, %{problem: problem}}}] =
-          Hob.Runtime.windows(MyNotes.Window)
+        [%{name: :hob_storage_problem, pid: window, assigns: %{problem: problem}}] =
+          Hob.Windows.list(MyNotes.Windows)
 
         nil = Process.whereis(MyNotes.Repo)
+        for _click <- 1..2, do: send(window, {:click, {:choose, :start_empty}, %{modifiers: []}})
+        Process.sleep(5000)
 
-        # This holds the lock, so that nothing goes on until all have clicked.
-        lock = {MyNotes.Application, self()}
-        true = :global.set_lock(lock)
-        click = %{type: :click, window_id: 1, event: "choose:start_empty"}
-        {:ok, _event, _windows} = Hob.Runtime.dispatch_event(MyNotes.Window, click)
+        # Nothing but that window is open.
+        main = fn ->
+          [%{name: :main, module: MyNotes.Window, status: :ok, pid: pid}] =
+            Hob.Windows.list(MyNotes.Windows)
 
-        # And as many others as there are ways to ask twice.
-        solve = fn -> MyNotes.Application.solve(problem, :start_empty) end
-        clicks = [Task.async(solve), Task.async(solve)]
-        [nil, nil] = Enum.map(clicks, &Task.yield(&1, 3000))
-        true = :global.del_lock(lock)
-        [:ok, :ok] = Task.await_many(clicks, :infinity)
-        :ok = MyNotes.Application.solve(problem, :start_empty)
+          pid
+        end
 
-        [%{root: {MyNotes.Window.Notes, _assigns}}] = Hob.Runtime.windows(MyNotes.Window)
-
-        # A window that crashes comes back, and not with the problem that is solved.
-        window = Process.whereis(MyNotes.Window)
-        Process.exit(window, :kill)
-        Process.sleep(2000)
-        false = window == Process.whereis(MyNotes.Window)
-        [%{root: {MyNotes.Window.Notes, _assigns}}] = Hob.Runtime.windows(MyNotes.Window)
+        # A window that crashes comes back, and not with the problem that is solved. So it does
+        # if hob's own process for the windows crashes.
+        for crash <- [main, fn -> Process.whereis(MyNotes.Windows) end] do
+          before = main.()
+          Process.exit(crash.(), :kill)
+          Process.sleep(2000)
+          false = before == main.()
+        end
 
         IO.inspect({problem.kind, MyNotes.Note.all()})
         """,
@@ -234,10 +274,6 @@ defmodule HobNew.GeneratedProjectTest do
       )
 
     assert output =~ "{:damaged, []}"
-
-    # The title of the problem that somebody else has the database, in hob 0.1.0-rc.2 and after it.
-    refute output =~ "a second time"
-    refute output =~ "Your data is in use"
   end
 
   @tag :generated
@@ -258,10 +294,10 @@ defmodule HobNew.GeneratedProjectTest do
       {"MIX_BUILD_PATH", Path.join(tmp, "awkward_build")}
     ]
 
-    for app <- ["note", "sandbox", "hob_notes", String.duplicate("long_app", 8)] do
+    for app <- ["note", "sandbox", "identity", "hob_notes", String.duplicate("long_app", 8)] do
       other = write!(app, tmp, System.get_env("HOB_CHECKOUT"))
       File.cp!(Path.join(folder, "mix.lock"), Path.join(other, "mix.lock"))
-      assert mix!(other, ["ci"], shared ++ @no_screen) =~ "1 property, 12 tests"
+      assert mix!(other, ["ci"], shared ++ @no_screen) =~ "1 property, 8 tests"
     end
   end
 
@@ -271,8 +307,8 @@ defmodule HobNew.GeneratedProjectTest do
   test "the packaged app, installed, opens its window and keeps a note",
        %{tmp: tmp, folder: folder} do
     hob_exs = Path.join(folder, "hob.exs")
-    window = Path.join(folder, "lib/my_notes/window.ex")
-    made = for file <- [hob_exs, window], do: {file, File.read!(file)}
+    windows = Path.join(folder, "lib/my_notes/windows.ex")
+    made = for file <- [hob_exs, windows], do: {file, File.read!(file)}
 
     # The other tests use this project too, and one wants it as it was made.
     on_exit(fn ->
@@ -283,7 +319,7 @@ defmodule HobNew.GeneratedProjectTest do
     # What the README tells an author to do first.
     for {file, old, new} <- [
           {hob_exs, "publisher: nil", ~s(publisher: "A <a@example.com>")},
-          {window, "com.example.my-notes", "org.my-domain.my-notes"}
+          {windows, "com.example.my-notes", "org.my-domain.my-notes"}
         ] do
       assert File.read!(file) =~ old
       File.write!(file, String.replace(File.read!(file), old, new))
@@ -360,34 +396,10 @@ defmodule HobNew.GeneratedProjectTest do
       do: mix!(folder, ["release"], [{"MIX_ENV", "prod"} | env])
   end
 
-  defp close do
+  # By another process: this one would fail if the app ends before the answer is here.
+  defp close(name) do
     """
-    {:ok, _event, _windows} =
-      Hob.Runtime.dispatch_event(MyNotes.Window, %{type: :window_close_request, window_id: 1})
-
-    Process.sleep(60_000)
-    raise "the app didn't end"
-    """
-  end
-
-  defp choose_and_close(meanwhile \\ "") do
-    """
-    lock = {MyNotes.Application, self()}
-    true = :global.set_lock(lock)
-
-    for event <- [%{type: :click, event: "choose:start_empty"}, %{type: :window_close_request}] do
-      event = Map.put(event, :window_id, 1)
-      {:ok, _event, _windows} = Hob.Runtime.dispatch_event(MyNotes.Window, event)
-    end
-
-    spawn(fn ->
-      for _look <- Stream.cycle([1]) do
-        if Hob.Runtime.windows(MyNotes.Window) != [], do: IO.puts("another window")
-        Process.sleep(2)
-      end
-    end)
-
-    #{meanwhile}
+    spawn(fn -> Hob.Windows.close(MyNotes.Windows, #{inspect(name)}) end)
     Process.sleep(60_000)
     raise "the app didn't end"
     """
@@ -401,10 +413,14 @@ defmodule HobNew.GeneratedProjectTest do
   end
 
   defp write!(app, tmp, hob_checkout) do
-    {:ok, name} = Name.parse(app)
     folder = Path.join(tmp, app)
-    :ok = name |> Project.files(hob_checkout) |> Project.write(folder)
+    :ok = app |> files(hob_checkout) |> Project.write(folder)
     folder
+  end
+
+  defp files(app, hob_checkout) do
+    {:ok, name} = Name.parse(app)
+    Project.files(name, hob_checkout)
   end
 
   defp add(body), do: "{:ok, _} = MyNotes.Note.add(#{inspect(body)})"

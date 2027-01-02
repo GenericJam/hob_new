@@ -131,8 +131,7 @@ defmodule HobNew.NameTest do
             {"uri", "Uri"},
             {"ecto_", "Ecto"},
             {"ex_unit_properties", "ExUnitProperties"},
-            {"s_q_l", "SQL"},
-            {"identity", "Identity"}
+            {"s_q_l", "SQL"}
           ] do
         assert {:error, reason} = Name.parse(name)
         assert reason =~ "would create the module #{module}, which is already taken"

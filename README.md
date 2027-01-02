@@ -3,7 +3,7 @@
 The project generator for hob, which is for writing desktop apps in Elixir.
 hob is the desktop sibling of [mob](https://github.com/GenericJam/mob) and draws
 with [GPUI](https://www.gpui.rs). One command gives you a new app that opens a window,
-and needs no Rust.
+and needs no Rust. Read [Status](#status) first: this version waits for a release of hob.
 
 ```bash
 mix archive.install github GenericJam/hob_new
@@ -17,9 +17,13 @@ The first run compiles them, which takes a minute or two.
 
 ## Status
 
-**It works, and has only been tried on Linux** (x86-64, on a virtual screen). hob_new isn't
-on Hex yet, so the archive comes from GitHub. hob, hob_native, hob_components and hob_dev are
-on Hex, as release candidates: names can still change.
+**This version waits for hob's next release.** A new app uses `Hob.Window`, hob's new kind of
+window, and no release on Hex has it yet, so an app made now doesn't work with the hob that it
+gets from there. It works with a checkout of hob, which is how it is tested
+([AGENTS.md](https://github.com/GenericJam/hob_new/blob/main/AGENTS.md#tests) says how), and has
+only been tried on Linux (x86-64, X11, on a virtual screen). hob_new isn't on Hex yet, so the
+archive comes from GitHub. hob, hob_native, hob_components and hob_dev are on Hex, as release
+candidates: names can still change.
 
 A new app has:
 
@@ -44,11 +48,8 @@ $ mix hob.new con
 
 ### What is missing
 
-- **The next kind of window.** The app uses `Hob.View`. hob is getting `Hob.Window`, where
-  each window is a process, and can't show one yet
-  ([hob#61](https://github.com/GenericJam/hob/pull/61)). The window is in one file of the
-  new app, which is then replaced.
-- **Menus and a theme** come with it.
+- **A release of hob with `Hob.Window`,** as said above.
+- **Menus and shortcuts.** hob has them for `Hob.Window`; the new app doesn't show them yet.
 
 ## The three repos
 

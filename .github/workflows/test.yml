@@ -18,6 +18,11 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MIX_ENV: test
+      # No release on Hex has Hob.Window yet, so the generated project gets hob from this commit,
+      # built with Rust. Once one has it (@hob_version in lib/hob_new/project.ex) this goes away,
+      # with each step below that says "hob".
+      HOB_COMMIT: 4d2ffdb8b16e4fbb3940a0fb678cf67ecfcc6ea6
+      RUST_VERSION: "1.100.0"
     steps:
       - uses: actions/checkout@v4
 
@@ -39,21 +44,44 @@ jobs:
 
       - run: mix ci
 
-      # hob's native library links to the first two, also for an app that shows no window.
-      # The rest is for the display test: a screen that nobody sees, a Vulkan driver without
-      # a graphics card, and what `mix hob.release` checks with.
+      # hob's native library is built with the first two, as in hob's own CI, and links to them,
+      # also for an app that shows no window. The rest is for the display test: a screen that
+      # nobody sees, a Vulkan driver without a graphics card, and what `mix hob.release` checks with.
       - name: Install what the generated project's tests need
         run: >-
           sudo apt-get update && sudo apt-get install -y --no-install-recommends
-          libxkbcommon0 libxkbcommon-x11-0
+          libxkbcommon-dev libxkbcommon-x11-dev
           xvfb xauth dbus xdotool x11-utils libvulkan1 mesa-vulkan-drivers
           dpkg-dev binutils desktop-file-utils appstream
+
+      - name: Check out hob
+        uses: actions/checkout@v4
+        with:
+          repository: GenericJam/hob
+          ref: ${{ env.HOB_COMMIT }}
+          path: hob
+          persist-credentials: false
+
+      - name: Install Rust for hob
+        run: rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt
+
+      # Cargo builds into hob's own folder, for the development build and the release alike.
+      - name: Cache hob's Rust build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            hob/target
+          key: hob-${{ runner.os }}-rust-${{ env.RUST_VERSION }}-${{ env.HOB_COMMIT }}
 
       # Installs the archive, makes a project with it, runs its own checks, and starts two
       # copies of its release, without a screen. Then packages it, and types into its window.
       - name: The generated project
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
+          HOB_CHECKOUT: ${{ github.workspace }}/hob
+          RUST_FONTCONFIG_DLOPEN: "1"
         run: >-
           VK_DRIVER_FILES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json)
           mix test --include generated --include display test/hob_new/generated_project_test.exs

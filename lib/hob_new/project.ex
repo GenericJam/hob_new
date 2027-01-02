@@ -34,6 +34,7 @@ defmodule HobNew.Project do
     {"note.ex.eex", "lib/app_name/note.ex"},
     {"repo.ex.eex", "lib/app_name/repo.ex"},
     {"window.ex.eex", "lib/app_name/window.ex"},
+    {"windows.ex.eex", "lib/app_name/windows.ex"},
     {"icon.png", "priv/branding/icon.png"},
     {"migrations_formatter.exs", "priv/repo/migrations/.formatter.exs"},
     {"create_notes.exs.eex", "priv/repo/migrations/20260101000000_create_notes.exs"},
@@ -45,7 +46,11 @@ defmodule HobNew.Project do
     {"test_helper.exs.eex", "test/test_helper.exs"}
   ]
 
-  # "~> 0.1" wouldn't find a release candidate.
+  # The one place that says which hob from Hex a new project gets ("~> 0.1" wouldn't find a
+  # release candidate). No release there has the `Hob.Window` that the templates use, so a
+  # project made without a checkout of hob doesn't work yet. The next release will have it and
+  # fits this requirement too. Then name that release here, and have CI take hob from Hex again:
+  # `.github/workflows/test.yml` checks out a commit of hob until then.
   @hob_version "~> 0.1.0-rc.2"
   @hob_packages [:hob, :hob_native, :hob_components]
 
@@ -62,7 +67,9 @@ defmodule HobNew.Project do
       module: name.module,
       title: name.title,
       id: id(name),
-      hob: for(package <- @hob_packages, do: {package, source(package, hob_checkout)})
+      hob: for(package <- @hob_packages, do: {package, source(package, hob_checkout)}),
+      # The folder that has hob's packages, whose guides AGENTS.md names.
+      hob_apps: if(hob_checkout, do: apps_folder(hob_checkout), else: "deps")
     ]
 
     for {template, path} <- @files do
@@ -80,9 +87,11 @@ defmodule HobNew.Project do
 
   # hob_dev names hob too, by its version.
   defp source(package, checkout) do
-    path = Path.join([Path.expand(checkout), "apps", Atom.to_string(package)])
+    path = Path.join(apps_folder(checkout), Atom.to_string(package))
     "path: #{inspect(path)}, override: true"
   end
+
+  defp apps_folder(checkout), do: Path.join(Path.expand(checkout), "apps")
 
   @doc """
   Writes `files` into `folder`, which must not exist or be empty.
@@ -143,11 +152,17 @@ defmodule HobNew.Project do
   # laid out right for every name.
   defp format(content, path) do
     if Path.extname(path) in [".ex", ".exs"] do
-      formatted = Code.format_string!(content, file: path, locals_without_parens: @without_parens)
-      IO.iodata_to_binary([formatted, ?\n])
+      # Twice: a call that is too long for its line only because of the app's name can come out
+      # of the first round in a way that the formatter itself would change.
+      content |> format_once(path) |> format_once(path)
     else
       content
     end
+  end
+
+  defp format_once(content, path) do
+    formatted = Code.format_string!(content, file: path, locals_without_parens: @without_parens)
+    IO.iodata_to_binary([formatted, ?\n])
   end
 
   for {template, _path} <- @files do

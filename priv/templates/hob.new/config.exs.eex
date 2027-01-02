@@ -2,7 +2,7 @@ import Config
 
 config :<%= @app %>, ecto_repos: [<%= @module %>.Repo]
 
-# hob keeps its settings and window positions in this database too.
+# hob keeps its settings in this database too.
 config :hob, repo: <%= @module %>.Repo
 
 # At :debug, Ecto logs every value it writes, which is what people typed.
@@ -12,8 +12,8 @@ if config_env() == :test do
   config :<%= @app %>, <%= @module %>.Repo, pool: Ecto.Adapters.SQL.Sandbox
   config :logger, level: :warning
 
-  # Tests open the app's windows in memory, so they need no screen and no native library.
-  config :<%= @app %>, display: Hob.Test.Display
+  # Tests open the app's windows without a screen, so they need no native library.
+  config :<%= @app %>, <%= @module %>.Windows, native: Hob.Test.Native
   config :hob_native, build_native: false
 
   # A class that hob doesn't know is a warning in development, and here an error.

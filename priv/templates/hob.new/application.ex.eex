@@ -1,93 +1,25 @@
 defmodule <%= @module %>.Application do
   @moduledoc """
-  Starts the app: the database is brought up to date first, then the repo and the window
-  start.
+  Starts the app: the database is brought up to date, then the repo starts, and then what is in
+  `then:`, with the windows last.
 
-  The app opens whatever comes of that. An installed app has nobody to read a log, so
-  a problem with the data is told in a window, with what the person can do.
+  If the data can't be used, nothing in `then:` starts. hob opens a window that says why, with what
+  the person can do, and goes on from there once that has helped.
   """
 
   use Application
 
-  require Logger
-
   @impl true
   def start(_type, _args) do
-    children = [{Task.Supervisor, name: <%= @module %>.Tasks}]
+    children = [
+      {Hob.Storage,
+       repo: <%= @module %>.Repo,
+       windows: <%= @module %>.Windows,
+       then: [
+         {<%= @module %>.Windows, open: [{:main, <%= @module %>.Window}]}
+       ]}
+    ]
 
-    {:ok, supervisor} =
-      Supervisor.start_link(children, strategy: :one_for_one, name: <%= @module %>.Supervisor)
-
-    go_on(Hob.Storage.migrate(<%= @module %>.Repo))
-    {:ok, supervisor}
-  end
-
-  # Settings are saved in the background. This waits for the last ones.
-  @impl true
-  def prep_stop(state) do
-    with {:error, reason} <- Hob.Settings.flush() do
-      Logger.error("The last settings weren't saved: #{inspect(reason)}")
-    end
-
-    state
-  end
-
-  @doc """
-  Does what the person chose about a problem with the data, and goes on from there: to the
-  main window, or to the next problem.
-
-  `choice` is one from `problem.choices`. Call it in a task: it can take a while. A
-  second call waits for the first, and does nothing once the data can be used. If the
-  window is closed meanwhile, this is still finished, and then the app ends.
-  """
-  @spec solve(Hob.Storage.Problem.t(), Hob.Storage.Problem.choice()) :: :ok
-  def solve(problem, choice) do
-    :global.trans({__MODULE__, self()}, fn ->
-      if Process.whereis(<%= @module %>.Repo),
-        do: :ok,
-        else: <%= @module %>.Repo |> Hob.Storage.solve(problem, choice) |> go_on_or_stop()
-    end)
-  end
-
-  defp go_on_or_stop(result) do
-    if Hob.Runtime.windows(<%= @module %>.Window) == [], do: System.stop(), else: go_on(result)
-  end
-
-  @doc "Ends the app in ten seconds, if `solve/2` hasn't by then."
-  @spec stop_later() :: :ok
-  def stop_later do
-    {:ok, _timer} = :timer.apply_after(10_000, __MODULE__, :stop_if_closed, [])
-    :ok
-  end
-
-  @doc false
-  @spec stop_if_closed() :: :ok
-  def stop_if_closed do
-    if Hob.Runtime.windows(<%= @module %>.Window) == [], do: System.stop(), else: :ok
-  end
-
-  defp go_on({:ok, _updated}) do
-    {:ok, _repo} = Supervisor.start_child(<%= @module %>.Supervisor, <%= @module %>.Repo)
-    open_window([])
-  end
-
-  # The details can have some of the person's data in them, so an installed app, which logs
-  # from :info up, leaves them out.
-  defp go_on({:error, problem}) do
-    Logger.error(problem.title)
-    Logger.debug(problem.detail)
-    open_window(problem)
-  end
-
-  # In the place of the window that is open, if there is one: a window that crashes is
-  # started again with what is given here, which mustn't be a problem that is solved.
-  defp open_window(args) do
-    with :ok <- Supervisor.terminate_child(<%= @module %>.Supervisor, <%= @module %>.Window),
-         do: Supervisor.delete_child(<%= @module %>.Supervisor, <%= @module %>.Window)
-
-    display = Application.get_env(:<%= @app %>, :display, Hob.Display.Native)
-    window = {<%= @module %>.Window, name: <%= @module %>.Window, args: args, display: display}
-    {:ok, _window} = Supervisor.start_child(<%= @module %>.Supervisor, window)
-    :ok
+    Supervisor.start_link(children, strategy: :one_for_one, name: <%= @module %>.Supervisor)
   end
 end
